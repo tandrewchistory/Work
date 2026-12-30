@@ -44,6 +44,23 @@ Optional environment variables:
   `topic` (required), `objectives`, `resources`, and `notes`. Shown and
   edited on the class's "Lesson Plans" tab, sorted by date
 
+## Schedule
+
+A "Schedule" tab (alongside Classes and Students) shows every class's
+sessions — resolved from each class's odd/even-week slots against the
+actual calendar — at a glance in four views: Day, Week, Month, and Term.
+It's read-only (click a session to jump to that class) and aggregates
+across *all* classes, unlike the per-class Roster/Attendance/Gradebook tabs.
+
+The term calendar (`TERMS_2027`, `VACATIONS_2027`, `SCHOOL_HOLIDAYS_2027`
+in `public/app.js`) is the 2027 Secondary School calendar from MOE's
+press release, "School Terms and Holidays for 2027" (14 Jul 2026),
+https://www.moe.gov.sg/news/press-releases/20260714-school-terms-and-holidays-for-2027.
+Odd/Even week numbering resets to Week 1 (Odd) at the start of each term —
+every 2027 term happens to start on a Monday. A date outside this range
+(any year but 2027) shows "Outside school year" with no sessions; add
+another year's dates the same way to extend it.
+
 ## Security notes
 
 This app currently has **no authentication** — that was a deliberate choice

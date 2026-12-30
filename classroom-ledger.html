@@ -249,6 +249,75 @@ td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size
 .class-header-row .profile-meta { margin: 0; }
 .score-input { width: 68px; font-family: "IBM Plex Mono", monospace; }
 
+.day-status {
+  display: inline-block; padding: 4px 11px; border-radius: 999px;
+  font-size: 12.5px; font-family: "IBM Plex Mono", monospace; margin: 2px 0 16px;
+}
+.day-status-school { background: var(--accent-soft); color: var(--accent); }
+.day-status-holiday { background: var(--tardy-soft); color: var(--tardy); }
+.day-status-vacation { background: var(--excused-soft); color: var(--excused); }
+.day-status-weekend, .day-status-none { background: transparent; color: var(--faint); padding-left: 0; }
+
+.session-list { display: flex; flex-direction: column; gap: 10px; }
+.session-card {
+  display: flex; gap: 16px; align-items: flex-start; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+}
+.session-card:hover { background: var(--accent-soft); border-color: var(--accent); }
+.session-time {
+  font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: var(--muted);
+  white-space: nowrap; padding-top: 2px; min-width: 92px;
+}
+.session-title { font-size: 14px; }
+.session-venue { font-size: 12.5px; margin-top: 2px; }
+.session-lesson { font-size: 13px; margin-top: 6px; font-style: italic; color: var(--ink); }
+.session-card.compact { padding: 8px 10px; gap: 10px; }
+.session-card.compact .session-time { min-width: 68px; font-size: 11.5px; }
+.session-card.compact .session-title { font-size: 13px; }
+
+.week-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; align-items: start; }
+.week-day { border: 1px solid var(--border); border-radius: 8px; padding: 10px; min-width: 0; }
+.week-day-header { margin-bottom: 8px; }
+.week-day-date {
+  display: block; font-family: "IBM Plex Mono", monospace; font-size: 11.5px;
+  color: var(--ink); cursor: pointer; text-decoration: none; margin-bottom: 4px;
+}
+.week-day-date:hover { color: var(--accent); text-decoration: underline; }
+.week-day .session-list { gap: 6px; }
+
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.month-grid-label {
+  background: var(--panel); padding: 8px 6px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--muted); text-align: center; font-weight: 600;
+}
+.month-cell { background: var(--panel); min-height: 68px; padding: 6px 7px; cursor: pointer; }
+.month-cell:hover { background: var(--accent-soft); }
+.month-cell-date { font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--ink); }
+.month-cell-outside .month-cell-date { color: var(--faint); }
+.month-cell-count { font-size: 10.5px; color: var(--accent); margin-top: 4px; font-family: "IBM Plex Mono", monospace; }
+.month-cell-note { font-size: 10px; color: var(--muted); margin-top: 4px; line-height: 1.3; }
+.month-cell-holiday { background: var(--tardy-soft); }
+.month-cell-vacation { background: var(--excused-soft); }
+.month-cell-weekend { background: var(--bg); }
+
+.term-card { border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; margin-bottom: 14px; }
+.term-card-vacation { background: var(--excused-soft); border-style: dashed; }
+.term-card-header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.term-card-name { font-family: "Source Serif 4", serif; font-weight: 600; font-size: 17px; }
+.term-card-dates { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: var(--muted); }
+.term-card-holidays { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.holiday-pill {
+  font-family: "IBM Plex Mono", monospace; font-size: 11px; background: var(--tardy-soft);
+  color: var(--tardy); padding: 2px 8px; border-radius: 999px;
+}
+
+@media (max-width: 700px) {
+  .week-grid { grid-template-columns: 1fr; }
+  .month-cell { min-height: 54px; padding: 4px 5px; }
+  .month-cell-date { font-size: 11px; }
+  .month-cell-count, .month-cell-note { font-size: 9px; }
+}
+
 .subtabs { display: flex; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--border); }
 .subtabs button {
   border-radius: 0; border: none; border-bottom: 2px solid transparent;
@@ -273,6 +342,7 @@ td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size
     <span class="sub">roster · attendance · grades</span>
   </div>
   <nav>
+    <a href="#/schedule">Schedule</a>
     <a href="#/classes">Classes</a>
     <a href="#/students">Students</a>
   </nav>
@@ -369,6 +439,125 @@ function formatSlots(slots) {
   return slots.length
     ? slots.map((s) => `${s.day} ${formatTime(s.time)}${s.end ? '–' + formatTime(s.end) : ''}`).join(', ')
     : '';
+}
+
+/* ============================== 2027 term calendar (Secondary Schools) ==============================
+ * Source: MOE press release, "School Terms and Holidays for 2027" (14 Jul 2026),
+ * https://www.moe.gov.sg/news/press-releases/20260714-school-terms-and-holidays-for-2027
+ * — the MK/PRI/SEC calendar. Term IV officially runs to Fri 19 Nov 2027; schools used
+ * as O-Level (SEC) exam venues finish on Fri 29 Oct 2027 instead (per the source's own
+ * footnote) — this uses the general end date, since most secondary schools aren't exam venues.
+ * Children's Day (8 Oct) is omitted: the source marks it primary-school-only.
+ */
+const TERMS_2027 = [
+  { name: 'Term 1', start: '2027-01-04', end: '2027-03-12' },
+  { name: 'Term 2', start: '2027-03-22', end: '2027-05-28' },
+  { name: 'Term 3', start: '2027-06-28', end: '2027-09-03' },
+  { name: 'Term 4', start: '2027-09-13', end: '2027-11-19' },
+];
+const VACATIONS_2027 = [
+  { name: 'March Holidays', start: '2027-03-13', end: '2027-03-21' },
+  { name: 'June Holidays', start: '2027-05-29', end: '2027-06-27' },
+  { name: 'September Holidays', start: '2027-09-04', end: '2027-09-12' },
+  { name: 'Year-End Holidays', start: '2027-11-20', end: '2027-12-31' },
+];
+// Single-day school closures that fall within term time (public holidays and their
+// in-lieu days, plus MOE's own "scheduled school holidays"). Weekend public holidays
+// that don't shift a school day (e.g. Hari Raya Haji falling on a weekday are listed;
+// a Saturday holiday with no stated day-off-in-lieu is not, since school isn't on anyway).
+const SCHOOL_HOLIDAYS_2027 = [
+  { date: '2027-02-08', name: 'Chinese New Year (public holiday)' },
+  { date: '2027-02-09', name: 'Chinese New Year (day off in lieu)' },
+  { date: '2027-03-10', name: 'Hari Raya Puasa' },
+  { date: '2027-03-26', name: 'Good Friday' },
+  { date: '2027-05-03', name: 'Labour Day (day off in lieu)' },
+  { date: '2027-05-17', name: 'Hari Raya Haji' },
+  { date: '2027-05-20', name: 'Vesak Day' },
+  { date: '2027-07-05', name: 'Youth Day (observed)' },
+  { date: '2027-08-09', name: 'National Day' },
+  { date: '2027-08-10', name: 'Day after National Day' },
+  { date: '2027-09-03', name: "Teachers' Day" },
+  { date: '2027-10-28', name: 'Deepavali' },
+];
+
+const WEEKDAY_CODES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function addDaysISO(iso, n) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function daysBetweenISO(a, b) {
+  return Math.round((new Date(`${b}T00:00:00Z`) - new Date(`${a}T00:00:00Z`)) / 86400000);
+}
+function weekdayCode(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return WEEKDAY_CODES[(d.getUTCDay() + 6) % 7];
+}
+function mondayOfWeek(iso) {
+  return addDaysISO(iso, -WEEKDAY_CODES.indexOf(weekdayCode(iso)));
+}
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+function formatDateLong(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+function formatMonthYear(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+// The term calendar's own default landing date: "today" if it falls inside the loaded
+// calendar year, otherwise Term 1's first day — "today" is almost always outside the
+// loaded year until a future year's dates are added here too.
+function defaultScheduleDate() {
+  const t = todayISO();
+  return (t >= '2027-01-01' && t <= '2027-12-31') ? t : TERMS_2027[0].start;
+}
+
+// Everything the schedule views need to know about one calendar date: which term (if
+// any) it falls in, which week of that term (0-indexed) and whether that week is Odd or
+// Even, whether it's a weekend/holiday/vacation day, and whether school actually runs.
+// Odd/Even numbering resets to Week 0 (Odd) at the start of each term — every 2027 term
+// happens to start on a Monday, so week boundaries line up exactly.
+function getDayInfo(iso) {
+  const term = TERMS_2027.find((t) => iso >= t.start && iso <= t.end) || null;
+  const vacation = !term ? (VACATIONS_2027.find((v) => iso >= v.start && iso <= v.end) || null) : null;
+  const holiday = SCHOOL_HOLIDAYS_2027.find((h) => h.date === iso) || null;
+  const dow = weekdayCode(iso);
+  const isWeekend = dow === 'Sat' || dow === 'Sun';
+  let weekIndex = null;
+  let parity = null;
+  if (term) {
+    weekIndex = daysBetweenISO(term.start, mondayOfWeek(iso)) / 7;
+    parity = weekIndex % 2 === 0 ? 'Odd' : 'Even';
+  }
+  const isSchoolDay = !!term && !isWeekend && !holiday;
+  return { date: iso, term, vacation, holiday, dow, isWeekend, weekIndex, parity, isSchoolDay };
+}
+
+// All of a date's class sessions, resolved from each class's odd/even-week slots against
+// that date's actual parity, plus any lesson plan logged for that class on that date.
+function getSessionsForDate(iso) {
+  const info = getDayInfo(iso);
+  if (!info.isSchoolDay) return { info, sessions: [] };
+  const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
+  const sessions = [];
+  for (const cls of state.classes) {
+    for (const slot of (cls[field] || [])) {
+      if (slot.day === info.dow) {
+        sessions.push({ classId: cls.id, className: cls.name, subject: cls.subject, venue: cls.venue, time: slot.time, end: slot.end });
+      }
+    }
+  }
+  sessions.sort((a, b) => a.time.localeCompare(b.time));
+  for (const s of sessions) {
+    const lesson = state.lessons.find((l) => l.class_id === s.classId && l.date === iso);
+    s.lessonTopic = lesson ? lesson.topic : null;
+  }
+  return { info, sessions };
 }
 
 function emptyState() {
@@ -738,6 +927,7 @@ function render() {
     if (parts[0] === 'classes' && parts[1]) renderClassDetail(Number(parts[1]), parts[2] || 'roster');
     else if (parts[0] === 'students' && parts[1]) renderStudentDetail(Number(parts[1]));
     else if (parts[0] === 'students') renderStudentsList();
+    else if (parts[0] === 'schedule') renderSchedule(parts[1] || 'day', parts[2]);
     else renderClassesList();
   } catch (err) {
     app.appendChild(el('div', { class: 'panel' }, [showErrorInline(err)]));
@@ -1295,6 +1485,205 @@ function buildNewLessonForm(classId, onCreated) {
     } catch (err) { showError(errBox, err); }
   });
   return { form, errBox };
+}
+
+/* ============================== Schedule ============================== */
+
+function addMonthsISO(yyyymm, delta) {
+  let [y, m] = yyyymm.split('-').map(Number);
+  m += delta;
+  while (m < 1) { m += 12; y -= 1; }
+  while (m > 12) { m -= 12; y += 1; }
+  return `${y}-${String(m).padStart(2, '0')}`;
+}
+
+function dayStatusLabel(info) {
+  if (info.isWeekend) return { text: info.dow === 'Sat' ? 'Saturday' : 'Sunday', kind: 'weekend' };
+  if (info.vacation) return { text: info.vacation.name, kind: 'vacation' };
+  if (info.holiday) return { text: info.holiday.name, kind: 'holiday' };
+  if (!info.term) return { text: 'Outside school year', kind: 'none' };
+  return { text: `${info.term.name} · Week ${info.weekIndex + 1} (${info.parity})`, kind: 'school' };
+}
+
+function buildNavRow(onPrev, onNext, onToday, extra) {
+  const prevBtn = el('button', { class: 'secondary', type: 'button' }, '← Prev');
+  const todayBtn = el('button', { class: 'secondary', type: 'button' }, 'Today');
+  const nextBtn = el('button', { class: 'secondary', type: 'button' }, 'Next →');
+  prevBtn.addEventListener('click', onPrev);
+  nextBtn.addEventListener('click', onNext);
+  todayBtn.addEventListener('click', onToday);
+  return el('div', { class: 'row' }, [prevBtn, todayBtn, nextBtn, extra].filter(Boolean));
+}
+
+function buildSessionCard(s, compact) {
+  const card = el('div', { class: compact ? 'session-card compact' : 'session-card' });
+  card.appendChild(el('div', { class: 'session-time' }, `${formatTime(s.time)}–${formatTime(s.end)}`));
+  const body = el('div', { class: 'session-body' });
+  body.appendChild(el('div', { class: 'session-title' }, [
+    el('strong', {}, s.className),
+    s.subject ? el('span', { class: 'muted' }, ` · ${s.subject}`) : null,
+  ].filter(Boolean)));
+  if (s.venue) body.appendChild(el('div', { class: 'muted session-venue' }, s.venue));
+  if (s.lessonTopic) body.appendChild(el('div', { class: 'session-lesson' }, s.lessonTopic));
+  card.appendChild(body);
+  card.addEventListener('click', () => { location.hash = `#/classes/${s.classId}/roster`; });
+  return card;
+}
+
+function renderSchedule(mode, param) {
+  clear(app);
+  if (!['day', 'week', 'month', 'term'].includes(mode)) mode = 'day';
+  const currentDate = mode === 'month' ? (param ? `${param}-01` : defaultScheduleDate()) : (param || defaultScheduleDate());
+
+  const nav = el('div', { class: 'subtabs' });
+  for (const [key, label] of [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['term', 'Term']]) {
+    const btn = el('button', { class: key === mode ? 'active' : '' }, label);
+    btn.addEventListener('click', () => {
+      if (key === 'term') { location.hash = '#/schedule/term'; return; }
+      location.hash = key === 'month' ? `#/schedule/month/${currentDate.slice(0, 7)}` : `#/schedule/${key}/${currentDate}`;
+    });
+    nav.appendChild(btn);
+  }
+  app.appendChild(nav);
+
+  const panel = el('div', { class: 'panel' });
+  app.appendChild(panel);
+
+  if (mode === 'week') return renderScheduleWeek(panel, currentDate);
+  if (mode === 'month') return renderScheduleMonth(panel, currentDate.slice(0, 7));
+  if (mode === 'term') return renderScheduleTerm(panel);
+  return renderScheduleDay(panel, currentDate);
+}
+
+function renderScheduleDay(panel, iso) {
+  const { info, sessions } = getSessionsForDate(iso);
+  const status = dayStatusLabel(info);
+
+  const dateInput = el('input', { type: 'date', value: iso });
+  dateInput.addEventListener('change', () => { if (dateInput.value) location.hash = `#/schedule/day/${dateInput.value}`; });
+  const navRow = buildNavRow(
+    () => { location.hash = `#/schedule/day/${addDaysISO(iso, -1)}`; },
+    () => { location.hash = `#/schedule/day/${addDaysISO(iso, 1)}`; },
+    () => { location.hash = `#/schedule/day/${defaultScheduleDate()}`; },
+    dateInput
+  );
+
+  panel.appendChild(el('h2', {}, formatDateLong(iso)));
+  panel.append(navRow);
+  panel.appendChild(el('div', { class: `day-status day-status-${status.kind}` }, status.text));
+
+  if (!sessions.length) {
+    panel.appendChild(el('p', { class: 'muted' }, 'No classes today.'));
+    return;
+  }
+  const list = el('div', { class: 'session-list' });
+  for (const s of sessions) list.appendChild(buildSessionCard(s));
+  panel.appendChild(list);
+}
+
+function renderScheduleWeek(panel, iso) {
+  const monday = mondayOfWeek(iso);
+  const days = [0, 1, 2, 3, 4].map((i) => addDaysISO(monday, i));
+
+  const navRow = buildNavRow(
+    () => { location.hash = `#/schedule/week/${addDaysISO(monday, -7)}`; },
+    () => { location.hash = `#/schedule/week/${addDaysISO(monday, 7)}`; },
+    () => { location.hash = `#/schedule/week/${defaultScheduleDate()}`; }
+  );
+
+  panel.appendChild(el('h2', {}, `Week of ${formatDateLong(monday)}`));
+  panel.append(navRow);
+
+  const grid = el('div', { class: 'week-grid' });
+  for (const d of days) {
+    const { info, sessions } = getSessionsForDate(d);
+    const status = dayStatusLabel(info);
+    const col = el('div', { class: 'week-day' });
+    const header = el('div', { class: 'week-day-header' });
+    const dateLink = el('a', { class: 'week-day-date' }, formatDateLong(d));
+    dateLink.addEventListener('click', () => { location.hash = `#/schedule/day/${d}`; });
+    header.append(dateLink, el('div', { class: `day-status day-status-${status.kind}` }, status.text));
+    col.appendChild(header);
+    if (!sessions.length) {
+      col.appendChild(el('p', { class: 'muted' }, 'No classes.'));
+    } else {
+      for (const s of sessions) col.appendChild(buildSessionCard(s, true));
+    }
+    grid.appendChild(col);
+  }
+  panel.appendChild(grid);
+}
+
+function renderScheduleMonth(panel, yyyymm) {
+  const firstOfMonth = `${yyyymm}-01`;
+  const [y, m] = yyyymm.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lastOfMonth = `${yyyymm}-${String(daysInMonth).padStart(2, '0')}`;
+  const startGrid = mondayOfWeek(firstOfMonth);
+  let endGrid = lastOfMonth;
+  while (weekdayCode(endGrid) !== 'Sun') endGrid = addDaysISO(endGrid, 1);
+
+  const navRow = buildNavRow(
+    () => { location.hash = `#/schedule/month/${addMonthsISO(yyyymm, -1)}`; },
+    () => { location.hash = `#/schedule/month/${addMonthsISO(yyyymm, 1)}`; },
+    () => { location.hash = `#/schedule/month/${defaultScheduleDate().slice(0, 7)}`; }
+  );
+
+  panel.appendChild(el('h2', {}, formatMonthYear(firstOfMonth)));
+  panel.append(navRow);
+
+  const grid = el('div', { class: 'month-grid' });
+  for (const code of WEEKDAY_CODES) grid.appendChild(el('div', { class: 'month-grid-label' }, code));
+
+  let cursor = startGrid;
+  while (cursor <= endGrid) {
+    const inMonth = cursor.slice(0, 7) === yyyymm;
+    const { info, sessions } = getSessionsForDate(cursor);
+    const status = dayStatusLabel(info);
+    const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
+    cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
+    if (sessions.length) {
+      cell.appendChild(el('div', { class: 'month-cell-count' }, `${sessions.length} class${sessions.length === 1 ? '' : 'es'}`));
+    } else if (status.kind === 'holiday' || status.kind === 'vacation') {
+      cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));
+    }
+    cell.addEventListener('click', () => { location.hash = `#/schedule/day/${cursor}`; });
+    grid.appendChild(cell);
+    cursor = addDaysISO(cursor, 1);
+  }
+  panel.appendChild(grid);
+}
+
+function renderScheduleTerm(panel) {
+  panel.appendChild(el('h2', {}, 'Term Calendar · 2027'));
+  panel.appendChild(el('p', { class: 'muted' }, 'Secondary Schools (MOE) — source: moe.gov.sg press release, 14 Jul 2026.'));
+
+  const blocks = [
+    ...TERMS_2027.map((t) => ({ ...t, kind: 'term' })),
+    ...VACATIONS_2027.map((v) => ({ ...v, kind: 'vacation' })),
+  ].sort((a, b) => a.start.localeCompare(b.start));
+
+  for (const block of blocks) {
+    const card = el('div', { class: `term-card term-card-${block.kind}` });
+    const weeks = Math.round((daysBetweenISO(block.start, block.end) + 1) / 7);
+    card.appendChild(el('div', { class: 'term-card-header' }, [
+      el('div', { class: 'term-card-name' }, block.name),
+      el('span', { class: 'term-card-dates' }, `${formatDateLong(block.start)} – ${formatDateLong(block.end)}`),
+    ]));
+    card.appendChild(el('p', { class: 'muted' }, `${weeks} week${weeks === 1 ? '' : 's'}`));
+    if (block.kind === 'term') {
+      const holidaysInTerm = SCHOOL_HOLIDAYS_2027.filter((h) => h.date >= block.start && h.date <= block.end);
+      if (holidaysInTerm.length) {
+        card.appendChild(el('div', { class: 'term-card-holidays' },
+          holidaysInTerm.map((h) => el('span', { class: 'holiday-pill' }, `${h.date.slice(5)} ${h.name}`))
+        ));
+      }
+      const viewBtn = el('button', { class: 'secondary' }, 'View Week 1');
+      viewBtn.addEventListener('click', () => { location.hash = `#/schedule/week/${block.start}`; });
+      card.appendChild(viewBtn);
+    }
+    panel.appendChild(card);
+  }
 }
 
 /* ============================== Students ============================== */
