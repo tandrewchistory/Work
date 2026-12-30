@@ -58,7 +58,7 @@ const SUBJECTS = [
   'Science (Physics/Chemistry/Biology)',
   'Combined Science (Physics/Chemistry)', 'Combined Science (Physics/Biology)', 'Combined Science (Chemistry/Biology)',
   'Physics', 'Chemistry', 'Biology',
-  'Combined Humanities', 'Social Studies', 'History', 'Geography', 'Literature in English',
+  'Humanities', 'Combined Humanities', 'Social Studies', 'History', 'Geography', 'Literature in English',
   'Art', 'Music', 'Design and Technology', 'Food and Consumer Education',
   'Computing', 'Principles of Accounts', 'Economics',
   'Physical Education', 'Character and Citizenship Education',

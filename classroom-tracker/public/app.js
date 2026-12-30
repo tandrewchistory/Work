@@ -257,7 +257,7 @@ const SUBJECTS = [
   'Science (Physics/Chemistry/Biology)',
   'Combined Science (Physics/Chemistry)', 'Combined Science (Physics/Biology)', 'Combined Science (Chemistry/Biology)',
   'Physics', 'Chemistry', 'Biology',
-  'Combined Humanities', 'Social Studies', 'History', 'Geography', 'Literature in English',
+  'Humanities', 'Combined Humanities', 'Social Studies', 'History', 'Geography', 'Literature in English',
   'Art', 'Music', 'Design and Technology', 'Food and Consumer Education',
   'Computing', 'Principles of Accounts', 'Economics',
   'Physical Education', 'Character and Citizenship Education',
@@ -526,6 +526,11 @@ function linkBack(label, href) {
 function studentLink(label, studentId) {
   const a = el('a', { class: 'student-link' }, label);
   a.addEventListener('click', (e) => { e.stopPropagation(); location.hash = `#/students/${studentId}`; });
+  return a;
+}
+function classLink(label, classId) {
+  const a = el('a', { class: 'class-link' }, label);
+  a.addEventListener('click', (e) => { e.stopPropagation(); location.hash = `#/classes/${classId}/roster`; });
   return a;
 }
 
@@ -1525,7 +1530,7 @@ function renderStudentView(panel, id, student) {
     panel.appendChild(el('p', { class: 'muted' }, 'Not enrolled in any classes yet.'));
   } else {
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Subject'), el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
@@ -1533,7 +1538,7 @@ function renderStudentView(panel, id, student) {
         await api(`/api/enrollments/${c.enrollment_id}`, { method: 'DELETE' });
         renderStudentDetail(id);
       });
-      const tr = el('tr', {}, [el('td', {}, c.subject || ''), el('td', {}, c.name), el('td', {}, c.venue || ''), el('td', {}, remove)]);
+      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, remove)]);
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);

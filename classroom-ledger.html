@@ -215,8 +215,8 @@ tr.clickable:hover td { background: var(--accent-soft); }
 .crumbs { font-size: 13px; margin-bottom: 14px; color: var(--muted); }
 .crumbs a { color: var(--accent); cursor: pointer; text-decoration: none; }
 .crumbs a:hover { text-decoration: underline; }
-.student-link { color: var(--accent); cursor: pointer; text-decoration: none; font-weight: 500; }
-.student-link:hover { text-decoration: underline; }
+.student-link, .class-link { color: var(--accent); cursor: pointer; text-decoration: none; font-weight: 500; }
+.student-link:hover, .class-link:hover { text-decoration: underline; }
 td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size: 12.5px; color: var(--muted); }
 .profile-meta { display: flex; gap: 22px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 4px 0 14px; }
 .profile-meta strong { color: var(--ink); font-weight: 600; font-family: "IBM Plex Mono", monospace; font-size: 12.5px; }
@@ -644,7 +644,7 @@ const SUBJECTS = [
   'Science (Physics/Chemistry/Biology)',
   'Combined Science (Physics/Chemistry)', 'Combined Science (Physics/Biology)', 'Combined Science (Chemistry/Biology)',
   'Physics', 'Chemistry', 'Biology',
-  'Combined Humanities', 'Social Studies', 'History', 'Geography', 'Literature in English',
+  'Humanities', 'Combined Humanities', 'Social Studies', 'History', 'Geography', 'Literature in English',
   'Art', 'Music', 'Design and Technology', 'Food and Consumer Education',
   'Computing', 'Principles of Accounts', 'Economics',
   'Physical Education', 'Character and Citizenship Education',
@@ -1188,6 +1188,11 @@ function linkBack(label, href) {
 function studentLink(label, studentId) {
   const a = el('a', { class: 'student-link' }, label);
   a.addEventListener('click', (e) => { e.stopPropagation(); location.hash = `#/students/${studentId}`; });
+  return a;
+}
+function classLink(label, classId) {
+  const a = el('a', { class: 'class-link' }, label);
+  a.addEventListener('click', (e) => { e.stopPropagation(); location.hash = `#/classes/${classId}/roster`; });
   return a;
 }
 function showErrorInline(err) { return el('div', { class: 'error' }, err.message); }
@@ -2369,12 +2374,12 @@ function renderStudentView(panel, id) {
     panel.appendChild(el('p', { class: 'muted' }, 'Not enrolled in any classes yet.'));
   } else {
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Subject'), el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
       remove.addEventListener('click', () => { Store.unenroll(c.enrollment_id); renderStudentView(panel, id); });
-      tbody.appendChild(el('tr', {}, [el('td', {}, c.subject || ''), el('td', {}, c.name), el('td', {}, c.venue || ''), el('td', {}, remove)]));
+      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, remove)]));
     }
     table.appendChild(tbody);
     panel.appendChild(table);
