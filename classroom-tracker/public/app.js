@@ -523,6 +523,25 @@ function linkBack(label, href) {
   a.addEventListener('click', () => { location.hash = href; });
   return a;
 }
+// A student's preferred name is shown as part of their full name wherever both are
+// known: if the preferred name already appears as a whole word inside the full name,
+// just bold that word (e.g. "Mohammed **Ali** Hassan"); otherwise append it in
+// parentheses (e.g. "Tan Wei Ming (Wei)") so neither name is ever lost.
+function formatStudentNameNodes(student) {
+  const full = student.full_name;
+  const pref = (student.name || '').trim();
+  if (!full) return [pref];
+  if (!pref) return [full];
+  const escaped = pref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`\\b${escaped}\\b`, 'i').exec(full);
+  if (match) {
+    const before = full.slice(0, match.index);
+    const matched = full.slice(match.index, match.index + match[0].length);
+    const after = full.slice(match.index + match[0].length);
+    return [before, el('strong', {}, matched), after].filter((part) => part !== '');
+  }
+  return [`${full} (${pref})`];
+}
 function studentLink(label, studentId) {
   const a = el('a', { class: 'student-link' }, label);
   a.addEventListener('click', (e) => { e.stopPropagation(); location.hash = `#/students/${studentId}`; });
@@ -596,7 +615,7 @@ async function renderRoster(panel, cls, classId) {
   panel.appendChild(el('h2', {}, 'Roster'));
 
   const table = el('table');
-  table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Full Name'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, '')])));
+  table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
   const tbody = el('tbody');
   for (const s of cls.roster) {
     const remove = el('button', { class: 'secondary' }, 'Remove');
@@ -605,10 +624,10 @@ async function renderRoster(panel, cls, classId) {
       renderClassDetail(classId, 'roster');
     });
     tbody.appendChild(el('tr', {}, [
-      el('td', {}, studentLink(s.name, s.student_id)),
-      el('td', {}, s.full_name),
+      el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
       el('td', { class: 'form-class' }, s.form_class),
       el('td', {}, s.email || ''),
+      el('td', {}, s.notes || ''),
       el('td', {}, remove),
     ]));
   }
@@ -715,7 +734,7 @@ async function renderAttendance(panel, cls) {
         }
         const notesInput = el('input', { value: r.notes || '', maxlength: '500' });
         notesInput.addEventListener('input', () => { r.notes = notesInput.value; });
-        tbody.appendChild(el('tr', {}, [el('td', {}, studentLink(r.name, r.student_id)), el('td', {}, btnGroup), el('td', {}, notesInput)]));
+        tbody.appendChild(el('tr', {}, [el('td', {}, studentLink(formatStudentNameNodes(r), r.student_id)), el('td', {}, btnGroup), el('td', {}, notesInput)]));
       }
       table.appendChild(tbody);
       tableWrap.appendChild(table);
@@ -805,7 +824,7 @@ async function renderGradebook(panel, cls, classId) {
 
     const tbody = el('tbody');
     for (const s of students) {
-      const row = el('tr', {}, [el('td', {}, studentLink(s.name, s.student_id))]);
+      const row = el('tr', {}, [el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id))]);
       for (const a of assignments) {
         const val = s.scores[a.id];
         const input = el('input', { class: 'score-input', type: 'number', min: '0', step: '0.01', value: val === null || val === undefined ? '' : String(val) });
@@ -1488,7 +1507,7 @@ async function renderStudentsList() {
         return;
       }
       const table = el('table');
-      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Full Name'), el('th', {}, 'Form Class'), el('th', {}, '')])));
+      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
       const tbody = el('tbody');
       for (const s of students) {
         const del = el('button', { class: 'danger' }, 'Delete');
@@ -1499,9 +1518,10 @@ async function renderStudentsList() {
           load(searchBox.value);
         });
         const tr = el('tr', { class: 'clickable' }, [
-          el('td', {}, studentLink(s.name, s.id)),
-          el('td', {}, s.full_name),
+          el('td', {}, studentLink(formatStudentNameNodes(s), s.id)),
           el('td', { class: 'form-class' }, s.form_class),
+          el('td', {}, s.email || ''),
+          el('td', {}, s.notes || ''),
           el('td', {}, del),
         ]);
         tr.addEventListener('click', () => { location.hash = `#/students/${s.id}`; });
@@ -1531,7 +1551,7 @@ async function renderStudentDetail(id) {
     return;
   }
 
-  app.appendChild(el('div', { class: 'crumbs' }, [linkBack('Students', '#/students'), ' / ', el('strong', {}, student.name)]));
+  app.appendChild(el('div', { class: 'crumbs' }, [linkBack('Students', '#/students'), ' / ', el('strong', {}, formatStudentNameNodes(student))]));
 
   const panel = el('div', { class: 'panel' });
   app.appendChild(panel);
@@ -1543,10 +1563,9 @@ function renderStudentView(panel, id, student) {
 
   const editBtn = el('button', { class: 'secondary' }, 'Edit');
   editBtn.addEventListener('click', () => renderStudentEdit(panel, id, student));
-  panel.appendChild(el('div', { class: 'panel-header' }, [el('h2', {}, student.name), editBtn]));
+  panel.appendChild(el('div', { class: 'panel-header' }, [el('h2', {}, formatStudentNameNodes(student)), editBtn]));
 
   panel.appendChild(el('div', { class: 'profile-meta' }, [
-    el('span', {}, ['Full name ', el('strong', {}, student.full_name)]),
     el('span', {}, ['Form class ', el('strong', {}, student.form_class)]),
   ]));
   if (student.email) panel.appendChild(el('p', { class: 'muted' }, student.email));

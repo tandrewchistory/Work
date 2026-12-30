@@ -44,9 +44,16 @@ Optional environment variables:
   Sec 1 if it didn't start with "Sec N"), `subject` defaults to "Other" if
   it was blank, and `name` is recomputed into the new composed format.
 - **students** — a student, independent of any particular class. Has a
-  `full_name` (legal/registered name), `name` (preferred/called name, shown
-  in rosters), and `form_class` (homeroom/tutor group) — all required, and
-  all editable after creation from the student's profile page. A class's
+  `full_name` (legal/registered name), `name` (preferred/called name), and
+  `form_class` (homeroom/tutor group) — all required, and all editable
+  after creation from the student's profile page. Everywhere a student's
+  name is listed (Students, a class's Roster, the student's own page), it's
+  shown as `full_name` with `name` folded in: if `name` is already a whole
+  word inside `full_name` (e.g. full name "Mohammed Ali Hassan", preferred
+  "Ali"), only that word is bolded; otherwise `name` is appended in
+  parentheses (e.g. "Tan Wei Ming (Wei)" if "Wei" isn't literally part of
+  the full name) so neither version is ever dropped. Listings are ordered
+  Name, Form Class, Email, Notes. A class's
   Roster tab has two ways to add someone: "Enroll a student" picks from
   students who already exist elsewhere; "Add a new student" creates the
   student record itself and enrolls them in this class in one step, so a
@@ -99,7 +106,7 @@ the front, not configurable), two doors, and the teacher's table — the
 latter two each independently adjustable to the left or right side of the
 room from "Edit layout" mode, since real classrooms vary. These settings
 (`doors`, `teacherSide` on `seating_layout`) persist across resizing the
-grid; only a brand-new layout gets the defaults (doors on opposite sides,
+grid; only a brand-new layout gets the defaults (both doors on the left,
 teacher's table on the left).
 
 ## Security notes

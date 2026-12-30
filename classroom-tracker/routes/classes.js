@@ -101,7 +101,7 @@ function normalizeSeatingLayout(layout) {
   return {
     ...layout,
     blocked: Array.isArray(layout.blocked) ? layout.blocked : [],
-    doors: Array.isArray(layout.doors) && layout.doors.length === 2 ? layout.doors : ['left', 'right'],
+    doors: Array.isArray(layout.doors) && layout.doors.length === 2 ? layout.doors : ['left', 'left'],
     teacherSide: layout.teacherSide === 'right' ? 'right' : 'left',
   };
 }
@@ -173,7 +173,7 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
   const cls = getClassOr404(req.params.id, res);
   if (!cls) return;
   const roster = db.prepare(`
-    SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.name, s.form_class, s.email
+    SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.name, s.form_class, s.email, s.notes
     FROM enrollments e
     JOIN students s ON s.id = e.student_id
     WHERE e.class_id = ?
@@ -251,7 +251,7 @@ router.put('/:id/seating/layout', [
   // resizing keeps whatever sides were already set; only a brand-new layout gets defaults.
   const layout = {
     rows, cols, blocked,
-    doors: (prevLayout && prevLayout.doors) || ['left', 'right'],
+    doors: (prevLayout && prevLayout.doors) || ['left', 'left'],
     teacherSide: (prevLayout && prevLayout.teacherSide) || 'left',
   };
   saveSeating(cls.id, layout, assignments);
