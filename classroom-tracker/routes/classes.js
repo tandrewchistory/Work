@@ -69,6 +69,18 @@ function normalizeSlots(list) {
   );
 }
 
+// Fills in doors/teacherSide on a layout saved before room furniture existed, so
+// older rows don't crash the renderer that now expects them.
+function normalizeSeatingLayout(layout) {
+  if (!layout) return layout;
+  return {
+    ...layout,
+    blocked: Array.isArray(layout.blocked) ? layout.blocked : [],
+    doors: Array.isArray(layout.doors) && layout.doors.length === 2 ? layout.doors : ['left', 'right'],
+    teacherSide: layout.teacherSide === 'right' ? 'right' : 'left',
+  };
+}
+
 // Slots are stored as JSON text in a TEXT column (SQLite has no array type);
 // parse them back out for every response that includes a class row.
 function parseClass(cls) {
@@ -76,7 +88,7 @@ function parseClass(cls) {
     ...cls,
     odd_week_slots: JSON.parse(cls.odd_week_slots || '[]'),
     even_week_slots: JSON.parse(cls.even_week_slots || '[]'),
-    seating_layout: cls.seating_layout ? JSON.parse(cls.seating_layout) : null,
+    seating_layout: normalizeSeatingLayout(cls.seating_layout ? JSON.parse(cls.seating_layout) : null),
     seating_assignments: cls.seating_assignments ? JSON.parse(cls.seating_assignments) : {},
   };
 }
@@ -85,7 +97,7 @@ const MAX_SEATING_DIM = 20;
 const seatKeyPattern = /^\d+-\d+$/;
 
 function getSeatingOr400(cls, res) {
-  const layout = cls.seating_layout ? JSON.parse(cls.seating_layout) : null;
+  const layout = normalizeSeatingLayout(cls.seating_layout ? JSON.parse(cls.seating_layout) : null);
   const assignments = cls.seating_assignments ? JSON.parse(cls.seating_assignments) : {};
   if (!layout) {
     res.status(400).json({ error: 'This class has no seating layout yet' });

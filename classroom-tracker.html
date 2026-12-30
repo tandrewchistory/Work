@@ -428,12 +428,26 @@ function emptyState() {
   return { classes: [], students: [], enrollments: [], attendance: [], assignments: [], grades: [], lessons: [] };
 }
 
+// Fills in doors/teacherSide on a layout saved before room furniture existed, so
+// older data doesn't crash the renderer that now expects them.
+function normalizeSeatingLayout(layout) {
+  if (!layout) return layout;
+  return {
+    ...layout,
+    blocked: Array.isArray(layout.blocked) ? layout.blocked : [],
+    doors: Array.isArray(layout.doors) && layout.doors.length === 2 ? layout.doors : ['left', 'right'],
+    teacherSide: layout.teacherSide === 'right' ? 'right' : 'left',
+  };
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyState();
     const parsed = JSON.parse(raw);
-    return { ...emptyState(), ...parsed };
+    const merged = { ...emptyState(), ...parsed };
+    merged.classes = (merged.classes || []).map((c) => ({ ...c, seating_layout: normalizeSeatingLayout(c.seating_layout) }));
+    return merged;
   } catch {
     return emptyState();
   }
