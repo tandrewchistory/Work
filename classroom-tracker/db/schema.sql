@@ -6,8 +6,10 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS classes (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
-  name             TEXT NOT NULL CHECK (length(trim(name)) > 0 AND length(name) <= 200),
-  subject          TEXT CHECK (length(subject) <= 200),
+  name             TEXT NOT NULL CHECK (length(trim(name)) > 0 AND length(name) <= 320), -- derived: "{level} {teaching_group} - {subject}"
+  level            TEXT CHECK (level IS NULL OR level IN ('Sec 1', 'Sec 2', 'Sec 3', 'Sec 4')),
+  teaching_group   TEXT CHECK (teaching_group IS NULL OR (length(trim(teaching_group)) > 0 AND length(teaching_group) <= 100)),
+  subject          TEXT CHECK (length(subject) <= 200), -- constrained to a fixed MOE subject list at the application layer
   venue            TEXT CHECK (length(venue) <= 50),
   odd_week_slots   TEXT CHECK (length(odd_week_slots) <= 2000), -- JSON-encoded array of {day,time}
   even_week_slots  TEXT CHECK (length(even_week_slots) <= 2000), -- JSON-encoded array of {day,time}

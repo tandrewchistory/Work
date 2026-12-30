@@ -23,14 +23,26 @@ Optional environment variables:
 
 ## Data model
 
-- **classes** — a class/section you teach. Has a `name` (the class, e.g.
-  "Sec 3 Amanah"), `subject`, `venue`, and `odd_week_slots`/`even_week_slots`
+- **classes** — a class/section you teach. Has a `level` (dropdown, Sec
+  1–4), `teaching_group` (free text, e.g. "Amanah"), and `subject`
+  (dropdown, a fixed list of typical MOE Secondary subjects, with "Other"
+  as a catch-all). `name` is derived automatically as
+  `"{level} {teaching_group} – {subject}"` (e.g. "Sec 3 Amanah –
+  Mathematics") and used everywhere a single display label is needed
+  (breadcrumbs, Schedule session titles, delete confirmations) — it isn't
+  edited directly. Also has `venue` and `odd_week_slots`/`even_week_slots`
   — each a list of `{day, time, end}` picked from a Monday–Friday day
   dropdown and 35-minute-interval start/end time dropdowns (7:30am–3:05pm
   start, 8:05am–3:40pm end, end always after start — so a class can span
   more than one period), for a fortnightly odd/even-week timetable
   rotation. Stored as JSON in the database. Editable after creation via
-  "Edit class" on the class detail page.
+  "Edit class" on the class detail page. The Classes list can be filtered
+  by level and subject and sorted by level, subject, or teaching group.
+  Classes created before this existed (free-text `name` + `subject`, no
+  `level`/`teaching_group`) are migrated automatically on server start —
+  `level`/`teaching_group` are parsed out of the old `name` (defaulting to
+  Sec 1 if it didn't start with "Sec N"), `subject` defaults to "Other" if
+  it was blank, and `name` is recomputed into the new composed format.
 - **students** — a student, independent of any particular class. Has a
   `full_name` (legal/registered name), `name` (preferred/called name, shown
   in rosters), and `form_class` (homeroom/tutor group) — all required, and

@@ -45,9 +45,34 @@ const slotField = (field) => [
   }),
 ];
 
+const LEVELS = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4'];
+
+// Typical MOE Secondary School subjects. "Other" is kept as a catch-all so an
+// unusual elective still has somewhere to go without reopening this to free text.
+const SUBJECTS = [
+  'English Language',
+  'Higher Chinese Language', 'Chinese Language',
+  'Higher Malay Language', 'Malay Language',
+  'Higher Tamil Language', 'Tamil Language',
+  'Mathematics', 'Additional Mathematics',
+  'Science (Physics/Chemistry/Biology)',
+  'Combined Science (Physics/Chemistry)', 'Combined Science (Physics/Biology)', 'Combined Science (Chemistry/Biology)',
+  'Physics', 'Chemistry', 'Biology',
+  'Combined Humanities', 'Social Studies', 'History', 'Geography', 'Literature in English',
+  'Art', 'Music', 'Design and Technology', 'Food and Consumer Education',
+  'Computing', 'Principles of Accounts', 'Economics',
+  'Physical Education', 'Character and Citizenship Education',
+  'Other',
+];
+
+function classLabel(level, teachingGroup, subject) {
+  return `${level} ${teachingGroup} \u2013 ${subject}`;
+}
+
 const classBody = [
-  body('name').trim().isLength({ min: 1, max: 200 }).withMessage('name is required (max 200 chars)'),
-  body('subject').optional({ values: 'falsy' }).trim().isLength({ max: 200 }),
+  body('level').isIn(LEVELS).withMessage(`level must be one of ${LEVELS.join(', ')}`),
+  body('teaching_group').trim().isLength({ min: 1, max: 100 }).withMessage('teaching_group is required (max 100 chars)'),
+  body('subject').isIn(SUBJECTS).withMessage('subject must be chosen from the list'),
   body('venue').optional({ values: 'falsy' }).trim().isLength({ max: 50 }),
   ...slotField('odd_week_slots'),
   ...slotField('even_week_slots'),
@@ -134,10 +159,11 @@ router.get('/', asyncHandler(async (req, res) => {
 
 // POST /api/classes - create a class
 router.post('/', classBody, validate, asyncHandler(async (req, res) => {
-  const { name, subject = null, venue = null, odd_week_slots, even_week_slots } = req.body;
+  const { level, teaching_group, subject, venue = null, odd_week_slots, even_week_slots } = req.body;
+  const name = classLabel(level, teaching_group, subject);
   const info = db.prepare(
-    'INSERT INTO classes (name, subject, venue, odd_week_slots, even_week_slots) VALUES (?, ?, ?, ?, ?)'
-  ).run(name, subject, venue, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)));
+    'INSERT INTO classes (name, level, teaching_group, subject, venue, odd_week_slots, even_week_slots) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(name, level, teaching_group, subject, venue, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)));
   const cls = db.prepare('SELECT * FROM classes WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(parseClass(cls));
 }));
@@ -160,9 +186,10 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
 router.put('/:id', [idParam, ...classBody], validate, asyncHandler(async (req, res) => {
   const cls = getClassOr404(req.params.id, res);
   if (!cls) return;
-  const { name, subject = null, venue = null, odd_week_slots, even_week_slots } = req.body;
-  db.prepare('UPDATE classes SET name = ?, subject = ?, venue = ?, odd_week_slots = ?, even_week_slots = ? WHERE id = ?')
-    .run(name, subject, venue, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)), cls.id);
+  const { level, teaching_group, subject, venue = null, odd_week_slots, even_week_slots } = req.body;
+  const name = classLabel(level, teaching_group, subject);
+  db.prepare('UPDATE classes SET name = ?, level = ?, teaching_group = ?, subject = ?, venue = ?, odd_week_slots = ?, even_week_slots = ? WHERE id = ?')
+    .run(name, level, teaching_group, subject, venue, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)), cls.id);
   res.json(parseClass(db.prepare('SELECT * FROM classes WHERE id = ?').get(cls.id)));
 }));
 

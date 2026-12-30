@@ -244,6 +244,49 @@ function render() {
 }
 
 /* ---------- Classes list ---------- */
+const LEVELS = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4'];
+
+// Typical MOE Secondary School subjects. "Other" is kept as a catch-all so an
+// unusual elective still has somewhere to go without reopening this to free text.
+const SUBJECTS = [
+  'English Language',
+  'Higher Chinese Language', 'Chinese Language',
+  'Higher Malay Language', 'Malay Language',
+  'Higher Tamil Language', 'Tamil Language',
+  'Mathematics', 'Additional Mathematics',
+  'Science (Physics/Chemistry/Biology)',
+  'Combined Science (Physics/Chemistry)', 'Combined Science (Physics/Biology)', 'Combined Science (Chemistry/Biology)',
+  'Physics', 'Chemistry', 'Biology',
+  'Combined Humanities', 'Social Studies', 'History', 'Geography', 'Literature in English',
+  'Art', 'Music', 'Design and Technology', 'Food and Consumer Education',
+  'Computing', 'Principles of Accounts', 'Economics',
+  'Physical Education', 'Character and Citizenship Education',
+  'Other',
+];
+
+function buildLevelSelect(selected) {
+  const select = el('select', {});
+  for (const lvl of LEVELS) select.appendChild(el('option', { value: lvl }, lvl));
+  select.value = selected || LEVELS[0];
+  return select;
+}
+function buildSubjectSelect(selected) {
+  const options = selected && !SUBJECTS.includes(selected) ? [selected, ...SUBJECTS] : SUBJECTS;
+  const select = el('select', {});
+  for (const subj of options) select.appendChild(el('option', { value: subj }, subj));
+  select.value = selected || SUBJECTS[0];
+  return select;
+}
+
+function compareClasses(a, b, sortBy) {
+  const byLevel = () => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level);
+  const byGroup = () => a.teaching_group.localeCompare(b.teaching_group);
+  const bySubject = () => a.subject.localeCompare(b.subject);
+  if (sortBy === 'subject') return bySubject() || byLevel() || byGroup();
+  if (sortBy === 'teaching_group') return byGroup() || byLevel() || bySubject();
+  return byLevel() || byGroup() || bySubject();
+}
+
 async function renderClassesList() {
   clear(app);
   const panel = el('div', { class: 'panel' }, [el('h2', {}, 'Classes')]);
@@ -251,12 +294,14 @@ async function renderClassesList() {
 
   const form = el('form', {});
   const topRow = el('div', { class: 'row' });
-  const subject = el('input', { placeholder: 'Subject', maxlength: '200' });
-  const name = el('input', { placeholder: 'Class', required: 'true', maxlength: '200' });
+  const levelSelect = buildLevelSelect();
+  const teachingGroup = el('input', { placeholder: 'Class / Teaching Group', required: 'true', maxlength: '100' });
+  const subjectSelect = buildSubjectSelect();
   const venue = el('input', { placeholder: 'Venue', maxlength: '50' });
   topRow.append(
-    el('div', {}, [el('label', {}, 'Subject'), subject]),
-    el('div', {}, [el('label', {}, 'Class'), name]),
+    el('div', {}, [el('label', {}, 'Level'), levelSelect]),
+    el('div', {}, [el('label', {}, 'Class / Teaching Group'), teachingGroup]),
+    el('div', {}, [el('label', {}, 'Subject'), subjectSelect]),
     el('div', {}, [el('label', {}, 'Venue'), venue])
   );
 
@@ -278,7 +323,7 @@ async function renderClassesList() {
       await api('/api/classes', {
         method: 'POST',
         body: {
-          name: name.value, subject: subject.value, venue: venue.value,
+          level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
           odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
         },
       });
@@ -291,36 +336,85 @@ async function renderClassesList() {
   app.appendChild(listPanel);
 
   try {
-    const classes = await api('/api/classes');
-    if (!classes.length) {
+    const allClasses = await api('/api/classes');
+    if (!allClasses.length) {
       listPanel.appendChild(el('p', { class: 'muted' }, 'No classes yet. Add one above.'));
       return;
     }
-    const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [
-      el('th', {}, 'Subject'), el('th', {}, 'Class'), el('th', {}, 'Venue'),
-      el('th', {}, 'Odd Week Slots'), el('th', {}, 'Even Week Slots'),
-      el('th', {}, 'Students'), el('th', {}, ''),
-    ])));
-    const tbody = el('tbody');
-    for (const c of classes) {
-      const del = el('button', { class: 'danger' }, 'Delete');
-      del.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        if (!confirm(`Delete "${c.name}"? This removes its roster, attendance, and grades.`)) return;
-        await api(`/api/classes/${c.id}`, { method: 'DELETE' });
-        renderClassesList();
-      });
-      const tr = el('tr', { class: 'clickable' }, [
-        el('td', {}, c.subject || ''), el('td', {}, c.name), el('td', {}, c.venue || ''),
-        el('td', { class: 'form-class' }, formatSlots(c.odd_week_slots)), el('td', { class: 'form-class' }, formatSlots(c.even_week_slots)),
-        el('td', {}, String(c.student_count)), el('td', {}, del),
-      ]);
-      tr.addEventListener('click', () => { location.hash = `#/classes/${c.id}`; });
-      tbody.appendChild(tr);
+
+    let filterLevel = 'All';
+    let filterSubject = 'All';
+    let sortBy = 'level';
+
+    const toolbar = el('div', { class: 'row' });
+    const levelFilter = el('select', {});
+    levelFilter.appendChild(el('option', { value: 'All' }, 'All levels'));
+    for (const lvl of LEVELS) levelFilter.appendChild(el('option', { value: lvl }, lvl));
+    levelFilter.addEventListener('change', () => { filterLevel = levelFilter.value; renderList(); });
+
+    const subjectsPresent = Array.from(new Set(allClasses.map((c) => c.subject))).sort((a, b) => a.localeCompare(b));
+    const subjectFilter = el('select', {});
+    subjectFilter.appendChild(el('option', { value: 'All' }, 'All subjects'));
+    for (const subj of subjectsPresent) subjectFilter.appendChild(el('option', { value: subj }, subj));
+    subjectFilter.addEventListener('change', () => { filterSubject = subjectFilter.value; renderList(); });
+
+    const sortSelect = el('select', {});
+    sortSelect.append(
+      el('option', { value: 'level' }, 'Sort by Level'),
+      el('option', { value: 'subject' }, 'Sort by Subject'),
+      el('option', { value: 'teaching_group' }, 'Sort by Class / Teaching Group')
+    );
+    sortSelect.addEventListener('change', () => { sortBy = sortSelect.value; renderList(); });
+
+    toolbar.append(
+      el('div', {}, [el('label', {}, 'Filter by level'), levelFilter]),
+      el('div', {}, [el('label', {}, 'Filter by subject'), subjectFilter]),
+      el('div', {}, [el('label', {}, 'Sort'), sortSelect])
+    );
+    listPanel.appendChild(toolbar);
+
+    const tableWrap = el('div', {});
+    listPanel.appendChild(tableWrap);
+
+    function renderList() {
+      clear(tableWrap);
+      const filtered = allClasses
+        .filter((c) => (filterLevel === 'All' || c.level === filterLevel) && (filterSubject === 'All' || c.subject === filterSubject))
+        .sort((a, b) => compareClasses(a, b, sortBy));
+
+      if (!filtered.length) {
+        tableWrap.appendChild(el('p', { class: 'muted' }, 'No classes match these filters.'));
+        return;
+      }
+
+      const table = el('table');
+      table.appendChild(el('thead', {}, el('tr', {}, [
+        el('th', {}, 'Level'), el('th', {}, 'Class / Teaching Group'), el('th', {}, 'Subject'), el('th', {}, 'Venue'),
+        el('th', {}, 'Odd Week Slots'), el('th', {}, 'Even Week Slots'),
+        el('th', {}, 'Students'), el('th', {}, ''),
+      ])));
+      const tbody = el('tbody');
+      for (const c of filtered) {
+        const del = el('button', { class: 'danger' }, 'Delete');
+        del.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          if (!confirm(`Delete "${c.name}"? This removes its roster, attendance, and grades.`)) return;
+          await api(`/api/classes/${c.id}`, { method: 'DELETE' });
+          renderClassesList();
+        });
+        const tr = el('tr', { class: 'clickable' }, [
+          el('td', {}, c.level), el('td', {}, c.teaching_group), el('td', {}, c.subject), el('td', {}, c.venue || ''),
+          el('td', { class: 'form-class' }, formatSlots(c.odd_week_slots)), el('td', { class: 'form-class' }, formatSlots(c.even_week_slots)),
+          el('td', {}, String(c.student_count)), el('td', {}, del),
+        ]);
+        tr.addEventListener('click', () => { location.hash = `#/classes/${c.id}`; });
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      tableWrap.appendChild(table);
     }
-    table.appendChild(tbody);
-    listPanel.appendChild(table);
+
+    renderList();
   } catch (err) { showError(listPanel, err); }
 }
 
@@ -347,7 +441,6 @@ async function renderClassDetail(id, subtab, extra) {
   }
 
   const infoItems = [
-    cls.subject ? el('span', {}, ['Subject ', el('strong', {}, cls.subject)]) : null,
     cls.venue ? el('span', {}, ['Venue ', el('strong', {}, cls.venue)]) : null,
     cls.odd_week_slots && cls.odd_week_slots.length ? el('span', {}, ['Odd wk ', el('strong', {}, formatSlots(cls.odd_week_slots))]) : null,
     cls.even_week_slots && cls.even_week_slots.length ? el('span', {}, ['Even wk ', el('strong', {}, formatSlots(cls.even_week_slots))]) : null,
@@ -382,12 +475,14 @@ function renderClassEdit(panel, cls, id) {
 
   const form = el('form', {});
   const topRow = el('div', { class: 'row' });
-  const subject = el('input', { placeholder: 'Subject', maxlength: '200', value: cls.subject || '' });
-  const name = el('input', { placeholder: 'Class', required: 'true', maxlength: '200', value: cls.name });
+  const levelSelect = buildLevelSelect(cls.level);
+  const teachingGroup = el('input', { placeholder: 'Class / Teaching Group', required: 'true', maxlength: '100', value: cls.teaching_group });
+  const subjectSelect = buildSubjectSelect(cls.subject);
   const venue = el('input', { placeholder: 'Venue', maxlength: '50', value: cls.venue || '' });
   topRow.append(
-    el('div', {}, [el('label', {}, 'Subject'), subject]),
-    el('div', {}, [el('label', {}, 'Class'), name]),
+    el('div', {}, [el('label', {}, 'Level'), levelSelect]),
+    el('div', {}, [el('label', {}, 'Class / Teaching Group'), teachingGroup]),
+    el('div', {}, [el('label', {}, 'Subject'), subjectSelect]),
     el('div', {}, [el('label', {}, 'Venue'), venue])
   );
 
@@ -412,7 +507,7 @@ function renderClassEdit(panel, cls, id) {
       await api(`/api/classes/${id}`, {
         method: 'PUT',
         body: {
-          name: name.value, subject: subject.value, venue: venue.value,
+          level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
           odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
         },
       });
@@ -877,10 +972,7 @@ function buildSessionCard(s, compact) {
   const card = el('div', { class: compact ? 'session-card compact' : 'session-card' });
   card.appendChild(el('div', { class: 'session-time' }, `${formatTime(s.time)}–${formatTime(s.end)}`));
   const body = el('div', { class: 'session-body' });
-  body.appendChild(el('div', { class: 'session-title' }, [
-    el('strong', {}, s.className),
-    s.subject ? el('span', { class: 'muted' }, ` · ${s.subject}`) : null,
-  ].filter(Boolean)));
+  body.appendChild(el('div', { class: 'session-title' }, el('strong', {}, s.className)));
   if (s.venue) body.appendChild(el('div', { class: 'muted session-venue' }, s.venue));
   if (s.lessonTopic) body.appendChild(el('div', { class: 'session-lesson' }, s.lessonTopic));
   card.appendChild(body);
