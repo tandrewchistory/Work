@@ -75,6 +75,12 @@ actual calendar — at a glance in four views: Day, Week, Month, and Term.
 It's read-only (click a session to jump to that class) and aggregates
 across *all* classes, unlike the per-class Roster/Attendance/Gradebook tabs.
 
+Day view shows the date and its term/week status on the same line. Week
+view is a horizontal timetable — Monday's row on top, Friday's on the
+bottom, columns are the 35-minute periods from 7:30am to 3:40pm, and a
+session's block spans however many columns its slot covers — with a
+heading like "Term 1 Week 1 (4 Jan to 8 Jan)" rather than a bare date.
+
 The term calendar (`TERMS_2027`, `VACATIONS_2027`, `SCHOOL_HOLIDAYS_2027`
 in `public/app.js`) is the 2027 Secondary School calendar from MOE's
 press release, "School Terms and Holidays for 2027" (14 Jul 2026),

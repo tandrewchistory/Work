@@ -104,6 +104,7 @@ button {
   color: #fff;
   font-size: 14px;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 button:hover { background: var(--accent-hover); }
@@ -196,7 +197,11 @@ td.form-class { color: var(--muted); font-size: 13px; }
 
 .score-input { width: 64px; }
 
+.schedule-title-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.schedule-title-row h2 { margin: 0; }
+
 .day-status { display: inline-block; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; margin: 2px 0 16px; }
+.day-status-inline { margin: 0; }
 .day-status-school { background: #eef1fd; color: var(--accent); }
 .day-status-holiday { background: #fdf2e0; color: var(--tardy); }
 .day-status-vacation { background: #eceef0; color: var(--excused); }
@@ -209,16 +214,26 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .session-title { font-size: 14px; }
 .session-venue { font-size: 12.5px; margin-top: 2px; }
 .session-lesson { font-size: 13px; margin-top: 6px; font-style: italic; color: var(--text); }
-.session-card.compact { padding: 8px 10px; gap: 10px; }
-.session-card.compact .session-time { min-width: 68px; font-size: 11.5px; }
-.session-card.compact .session-title { font-size: 13px; }
 
-.week-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; align-items: start; }
-.week-day { border: 1px solid var(--border); border-radius: 8px; padding: 10px; min-width: 0; }
-.week-day-header { margin-bottom: 8px; }
-.week-day-date { display: block; font-size: 11.5px; color: var(--text); cursor: pointer; text-decoration: none; margin-bottom: 4px; }
+.week-timetable { display: grid; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; min-width: 900px; }
+.week-tt-corner { background: var(--panel); }
+.week-tt-time-head { background: var(--panel); padding: 6px 2px; text-align: center; font-size: 10px; color: var(--muted); }
+.week-tt-day { background: var(--panel); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
+.week-tt-dow { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.week-day-date { display: block; font-size: 13px; color: var(--text); cursor: pointer; text-decoration: none; }
 .week-day-date:hover { color: var(--accent); text-decoration: underline; }
-.week-day .session-list { gap: 6px; }
+.week-tt-day-status { font-size: 9.5px; color: var(--muted); line-height: 1.3; }
+.week-tt-cell { background: var(--panel); min-height: 56px; }
+.week-tt-cell-filled { padding: 2px; }
+.week-tt-session {
+  background: #eef1fd; color: var(--accent); border-radius: 4px; padding: 5px 7px;
+  font-size: 11px; line-height: 1.25; cursor: pointer; height: 100%;
+  display: flex; align-items: center; overflow: hidden;
+}
+.week-tt-session:hover { background: var(--accent); color: #fff; }
+.tt-tint-holiday { background: #fdf2e0; }
+.tt-tint-vacation { background: #eceef0; }
+.tt-tint-weekend, .tt-tint-none { background: var(--bg); }
 
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .month-grid-label { background: var(--panel); padding: 8px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); text-align: center; font-weight: 600; }
@@ -241,7 +256,6 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .holiday-pill { font-size: 11px; background: #fdf2e0; color: var(--tardy); padding: 2px 8px; border-radius: 999px; }
 
 @media (max-width: 700px) {
-  .week-grid { grid-template-columns: 1fr; }
   .month-cell { min-height: 54px; padding: 4px 5px; }
   .month-cell-date { font-size: 11px; }
   .month-cell-count, .month-cell-note { font-size: 9px; }

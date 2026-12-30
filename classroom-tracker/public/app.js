@@ -119,6 +119,10 @@ function formatMonthYear(iso) {
   const d = new Date(`${iso}T00:00:00Z`);
   return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
+function formatDateShort(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
 
 // The term calendar's own default landing date: "today" if it falls inside the loaded
 // calendar year, otherwise Term 1's first day — "today" is almost always outside the
@@ -1019,8 +1023,8 @@ function buildNavRow(onPrev, onNext, onToday, extra) {
   return el('div', { class: 'row' }, [prevBtn, todayBtn, nextBtn, extra].filter(Boolean));
 }
 
-function buildSessionCard(s, compact) {
-  const card = el('div', { class: compact ? 'session-card compact' : 'session-card' });
+function buildSessionCard(s) {
+  const card = el('div', { class: 'session-card' });
   card.appendChild(el('div', { class: 'session-time' }, `${formatTime(s.time)}–${formatTime(s.end)}`));
   const body = el('div', { class: 'session-body' });
   body.appendChild(el('div', { class: 'session-title' }, el('strong', {}, s.className)));
@@ -1081,9 +1085,11 @@ function renderScheduleDay(panel, iso, classes, lessons) {
     dateInput
   );
 
-  panel.appendChild(el('h2', {}, formatDateLong(iso)));
+  panel.appendChild(el('div', { class: 'schedule-title-row' }, [
+    el('h2', {}, formatDateLong(iso)),
+    el('div', { class: `day-status day-status-${status.kind} day-status-inline` }, status.text),
+  ]));
   panel.append(navRow);
-  panel.appendChild(el('div', { class: `day-status day-status-${status.kind}` }, status.text));
 
   if (!sessions.length) {
     panel.appendChild(el('p', { class: 'muted' }, 'No classes today.'));
@@ -1104,25 +1110,59 @@ function renderScheduleWeek(panel, iso, classes, lessons) {
     () => { location.hash = `#/schedule/week/${defaultScheduleDate()}`; }
   );
 
-  panel.appendChild(el('h2', {}, `Week of ${formatDateLong(monday)}`));
+  const mondayInfo = getDayInfo(monday);
+  const rangeText = `${formatDateShort(monday)} to ${formatDateShort(days[4])}`;
+  const heading = mondayInfo.term
+    ? `${mondayInfo.term.name} Week ${mondayInfo.weekIndex + 1} (${rangeText})`
+    : mondayInfo.vacation
+      ? `${mondayInfo.vacation.name} (${rangeText})`
+      : `Outside school year (${rangeText})`;
+
+  panel.appendChild(el('h2', {}, heading));
   panel.append(navRow);
 
-  const grid = el('div', { class: 'week-grid' });
+  // Mon on top, Fri on bottom, each row's columns are the 35-minute periods from
+  // 7:30am to 3:40pm; a session spans the columns between its start and end time.
+  const grid = el('div', { class: 'week-timetable' });
+  grid.style.gridTemplateColumns = `110px repeat(${TIMES.length}, minmax(54px, 1fr))`;
+
+  grid.appendChild(el('div', { class: 'week-tt-corner' }));
+  for (const t of TIMES) grid.appendChild(el('div', { class: 'week-tt-time-head' }, formatTime(t)));
+
   for (const d of days) {
     const { info, sessions } = getSessionsForDate(d, classes, lessons);
     const status = dayStatusLabel(info);
-    const col = el('div', { class: 'week-day' });
-    const header = el('div', { class: 'week-day-header' });
-    const dateLink = el('a', { class: 'week-day-date' }, formatDateLong(d));
+    const tint = `tt-tint-${status.kind}`;
+
+    const dayCell = el('div', { class: `week-tt-day ${tint}` });
+    const dateLink = el('a', { class: 'week-day-date' }, formatDateShort(d));
     dateLink.addEventListener('click', () => { location.hash = `#/schedule/day/${d}`; });
-    header.append(dateLink, el('div', { class: `day-status day-status-${status.kind}` }, status.text));
-    col.appendChild(header);
-    if (!sessions.length) {
-      col.appendChild(el('p', { class: 'muted' }, 'No classes.'));
-    } else {
-      for (const s of sessions) col.appendChild(buildSessionCard(s, true));
+    dayCell.append(
+      el('div', { class: 'week-tt-dow' }, weekdayCode(d)),
+      dateLink,
+      el('div', { class: 'week-tt-day-status' }, status.text)
+    );
+    grid.appendChild(dayCell);
+
+    let i = 0;
+    while (i < TIMES.length) {
+      const concurrent = sessions.filter((s) => s.time === TIMES[i]);
+      if (concurrent.length) {
+        const span = Math.max(...concurrent.map((s) => END_TIMES.indexOf(s.end))) - i + 1;
+        const cell = el('div', { class: `week-tt-cell week-tt-cell-filled ${tint}` });
+        cell.style.gridColumn = `span ${span}`;
+        for (const s of concurrent) {
+          const block = el('div', { class: 'week-tt-session' }, s.className);
+          block.addEventListener('click', () => { location.hash = `#/classes/${s.classId}/roster`; });
+          cell.appendChild(block);
+        }
+        grid.appendChild(cell);
+        i += span;
+      } else {
+        grid.appendChild(el('div', { class: `week-tt-cell ${tint}` }));
+        i += 1;
+      }
     }
-    grid.appendChild(col);
   }
   panel.appendChild(grid);
 }
