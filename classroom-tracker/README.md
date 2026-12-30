@@ -26,8 +26,8 @@ Optional environment variables:
 - **classes** — a class/section you teach. Has a `name` (the class, e.g.
   "Sec 3 Amanah"), `subject`, `venue`, and `odd_week_slots`/`even_week_slots`
   — each a list of `{day, time, end}` picked from a Monday–Friday day
-  dropdown and 20-minute-interval start/end time dropdowns (8:00am–3:20pm
-  start, 8:20am–3:40pm end, end always after start — so a class can span
+  dropdown and 35-minute-interval start/end time dropdowns (7:30am–3:05pm
+  start, 8:05am–3:40pm end, end always after start — so a class can span
   more than one period), for a fortnightly odd/even-week timetable
   rotation. Stored as JSON in the database. Editable after creation via
   "Edit class" on the class detail page.

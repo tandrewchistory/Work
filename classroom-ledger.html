@@ -299,20 +299,21 @@ const DAYS = [
   { code: 'Fri', label: 'Friday' },
 ];
 
-// Period start times: 20-minute steps from 8:00am to 3:20pm inclusive.
+// Period start times: 35-minute steps from 7:30am to 3:05pm inclusive
+// (the last period starts at 3:05pm and ends at 3:40pm).
 const TIMES = (() => {
   const times = [];
-  for (let mins = 8 * 60; mins <= 15 * 60 + 20; mins += 20) {
+  for (let mins = 7 * 60 + 30; mins <= 15 * 60 + 40 - 35; mins += 35) {
     times.push(`${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`);
   }
   return times;
 })();
 
-// Period end times: 20-minute steps from 8:20am to 3:40pm inclusive (one step
+// Period end times: 35-minute steps from 8:05am to 3:40pm inclusive (one step
 // past every possible start, so the last period can end at 3:40pm).
 const END_TIMES = (() => {
   const times = [];
-  for (let mins = 8 * 60 + 20; mins <= 15 * 60 + 40; mins += 20) {
+  for (let mins = 7 * 60 + 30 + 35; mins <= 15 * 60 + 40; mins += 35) {
     times.push(`${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`);
   }
   return times;
@@ -767,7 +768,7 @@ function buildSlotPicker(initialSlots = []) {
     clear(endSelect);
     const options = END_TIMES.filter((t) => t > startSelect.value);
     for (const t of options) endSelect.appendChild(el('option', { value: t }, formatTime(t)));
-    const defaultEnd = addMinutes(startSelect.value, 20);
+    const defaultEnd = addMinutes(startSelect.value, 35);
     endSelect.value = options.includes(previous) ? previous : (options.includes(defaultEnd) ? defaultEnd : options[0]);
   }
   startSelect.addEventListener('change', refreshEndOptions);

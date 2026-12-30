@@ -12,20 +12,21 @@ const idParam = param('id').isInt({ min: 1 }).toInt();
 
 const DAY_CODES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
-// Period start times: 20-minute steps from 8:00am to 3:20pm inclusive.
+// Period start times: 35-minute steps from 7:30am to 3:05pm inclusive
+// (the last period starts at 3:05pm and ends at 3:40pm).
 const TIME_CODES = (() => {
   const times = [];
-  for (let mins = 8 * 60; mins <= 15 * 60 + 20; mins += 20) {
+  for (let mins = 7 * 60 + 30; mins <= 15 * 60 + 40 - 35; mins += 35) {
     times.push(`${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`);
   }
   return times;
 })();
 
-// Period end times: 20-minute steps from 8:20am to 3:40pm inclusive (one step
+// Period end times: 35-minute steps from 8:05am to 3:40pm inclusive (one step
 // past every possible start, so the last period can end at 3:40pm).
 const END_TIME_CODES = (() => {
   const times = [];
-  for (let mins = 8 * 60 + 20; mins <= 15 * 60 + 40; mins += 20) {
+  for (let mins = 7 * 60 + 30 + 35; mins <= 15 * 60 + 40; mins += 35) {
     times.push(`${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`);
   }
   return times;
@@ -34,8 +35,8 @@ const END_TIME_CODES = (() => {
 const slotField = (field) => [
   body(field).optional().isArray({ max: 20 }).withMessage(`${field} must be an array`),
   body(`${field}.*.day`).isIn(DAY_CODES).withMessage(`${field} day must be one of ${DAY_CODES.join(', ')}`),
-  body(`${field}.*.time`).isIn(TIME_CODES).withMessage(`${field} time must be a valid start time between 8:00am and 3:20pm`),
-  body(`${field}.*.end`).isIn(END_TIME_CODES).withMessage(`${field} end must be a valid end time between 8:20am and 3:40pm`),
+  body(`${field}.*.time`).isIn(TIME_CODES).withMessage(`${field} time must be a valid start time between 7:30am and 3:05pm`),
+  body(`${field}.*.end`).isIn(END_TIME_CODES).withMessage(`${field} end must be a valid end time between 8:05am and 3:40pm`),
   body(field).custom((value) => {
     if (!Array.isArray(value)) return true;
     const bad = value.find((s) => s && s.time && s.end && s.end <= s.time);
