@@ -46,7 +46,11 @@ Optional environment variables:
 - **students** — a student, independent of any particular class. Has a
   `full_name` (legal/registered name), `name` (preferred/called name, shown
   in rosters), and `form_class` (homeroom/tutor group) — all required, and
-  all editable after creation from the student's profile page
+  all editable after creation from the student's profile page. A class's
+  Roster tab has two ways to add someone: "Enroll a student" picks from
+  students who already exist elsewhere; "Add a new student" creates the
+  student record itself and enrolls them in this class in one step, so a
+  brand-new student never requires a trip to the Students page first.
 - **enrollments** — join table linking a student to a class (a student can be
   enrolled in multiple classes)
 - **attendance** — one record per enrollment per date (present/absent/tardy/excused)

@@ -1538,7 +1538,31 @@ function renderRoster(panel, cls, classId) {
     } catch (err) { showError(enrollErr, err); }
   });
 
-  panel.appendChild(el('p', { class: 'muted' }, ['Need a new student? Add them on the ', linkBack('Students', '#/students'), ' page, then enroll them here.']));
+  panel.appendChild(el('h3', {}, 'Add a new student'));
+  const newForm = el('form', { class: 'row' });
+  const fullName = el('input', { placeholder: 'Full name', required: 'true', maxlength: '200' });
+  const newName = el('input', { placeholder: 'Name (preferred)', required: 'true', maxlength: '100' });
+  const newFormClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
+  const newEmail = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
+  const newSubmit = el('button', { type: 'submit' }, 'Add & enroll');
+  const newErr = el('div', {});
+  newForm.append(
+    el('div', {}, [el('label', {}, 'Full name'), fullName]),
+    el('div', {}, [el('label', {}, 'Name'), newName]),
+    el('div', {}, [el('label', {}, 'Form class'), newFormClass]),
+    el('div', {}, [el('label', {}, 'Email'), newEmail]),
+    newSubmit
+  );
+  panel.append(newForm, newErr);
+  newForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    clear(newErr);
+    try {
+      const student = Store.createStudent({ full_name: fullName.value, name: newName.value, form_class: newFormClass.value, email: newEmail.value || undefined });
+      Store.enroll(classId, student.id);
+      renderClassDetail(classId, 'roster');
+    } catch (err) { showError(newErr, err); }
+  });
 }
 
 function renderAttendance(panel, cls) {
