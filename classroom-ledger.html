@@ -328,6 +328,29 @@ td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size
 .seating-chip { cursor: grab; text-align: center; }
 .seating-chip:active { cursor: grabbing; }
 
+.seating-furniture-controls { flex-wrap: wrap; margin-bottom: 14px; }
+.seating-side-toggle { display: flex; align-items: center; gap: 4px; }
+.seating-side-toggle button { padding: 4px 10px; font-size: 12.5px; }
+.seating-side-toggle button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+.seating-room { display: flex; flex-direction: column; gap: 10px; }
+.room-front { display: flex; align-items: stretch; gap: 10px; }
+.whiteboard {
+  flex: 1; border: 1px dashed var(--border); border-radius: 8px; padding: 10px;
+  text-align: center; font-size: 12px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase;
+}
+.teacher-table {
+  flex: 0 0 110px; border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+  text-align: center; font-size: 12px; color: var(--ink); background: var(--panel);
+}
+.room-body { display: flex; align-items: stretch; gap: 8px; }
+.room-doors { display: flex; flex-direction: column; justify-content: space-evenly; gap: 8px; flex: 0 0 auto; }
+.door-tab {
+  writing-mode: vertical-rl; font-size: 11px; color: var(--muted); border: 1px dashed var(--border);
+  border-radius: 6px; padding: 8px 4px; text-align: center;
+}
+.room-body > .seating-grid { flex: 1; min-width: 0; }
+
 .seating-grid { display: grid; gap: 8px; }
 .seat-cell {
   border: 1px solid var(--border); border-radius: 8px; min-height: 64px;
@@ -346,6 +369,8 @@ td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size
 @media (max-width: 700px) {
   .seating-layout-row { grid-template-columns: 1fr; }
   .seat-cell { min-height: 48px; }
+  .teacher-table { flex-basis: 76px; font-size: 10.5px; }
+  .door-tab { font-size: 10px; padding: 6px 3px; }
 }
 
 .subtabs { display: flex; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--border); overflow-x: auto; }
@@ -711,7 +736,8 @@ const Store = {
       throw new Error('Rows and columns must be whole numbers of at least 1');
     }
     if (rows > 20 || cols > 20) throw new Error('Rows and columns must be 20 or fewer');
-    const prevBlocked = (cls.seating_layout && cls.seating_layout.blocked) || [];
+    const prev = cls.seating_layout;
+    const prevBlocked = (prev && prev.blocked) || [];
     const blocked = prevBlocked.filter((key) => {
       const [r, c] = key.split('-').map(Number);
       return r < rows && c < cols;
@@ -722,8 +748,30 @@ const Store = {
       const [r, c] = key.split('-').map(Number);
       if (r >= rows || c >= cols || blockedSet.has(key)) delete assignments[key];
     }
-    cls.seating_layout = { rows, cols, blocked };
+    // Room furniture (doors, teacher's table) is independent of the grid size, so
+    // resizing keeps whatever sides were already set; only a brand-new layout gets defaults.
+    cls.seating_layout = {
+      rows, cols, blocked,
+      doors: (prev && prev.doors) || ['left', 'right'],
+      teacherSide: (prev && prev.teacherSide) || 'left',
+    };
     cls.seating_assignments = assignments;
+    persist();
+  },
+  setSeatingDoorSide(classId, doorIndex, side) {
+    const cls = state.classes.find((c) => c.id === classId);
+    if (!cls || !cls.seating_layout) throw new Error('Set up a layout first');
+    if (side !== 'left' && side !== 'right') throw new Error('Door side must be left or right');
+    const doors = [...cls.seating_layout.doors];
+    doors[doorIndex] = side;
+    cls.seating_layout = { ...cls.seating_layout, doors };
+    persist();
+  },
+  setSeatingTeacherSide(classId, side) {
+    const cls = state.classes.find((c) => c.id === classId);
+    if (!cls || !cls.seating_layout) throw new Error('Set up a layout first');
+    if (side !== 'left' && side !== 'right') throw new Error('Teacher\u2019s table side must be left or right');
+    cls.seating_layout = { ...cls.seating_layout, teacherSide: side };
     persist();
   },
   toggleBlockedSeat(classId, seatKey) {
@@ -1651,14 +1699,15 @@ function renderSeating(panel, cls, classId, editMode) {
 
   if (editMode) {
     panel.appendChild(buildSeatingResizeForm(classId, seating.layout));
+    panel.appendChild(buildRoomFurnitureControls(classId, seating.layout));
     panel.appendChild(el('p', { class: 'muted' }, 'Click a cell to toggle it between a seat and a blocked-out space.'));
-    panel.appendChild(buildSeatGrid(cls, classId, seating, true));
+    panel.appendChild(buildSeatingRoom(cls, classId, seating, true));
     return;
   }
 
   const layoutRow = el('div', { class: 'seating-layout-row' });
   layoutRow.appendChild(buildUnseatedPool(cls, classId, seating));
-  layoutRow.appendChild(buildSeatGrid(cls, classId, seating, false));
+  layoutRow.appendChild(buildSeatingRoom(cls, classId, seating, false));
   panel.appendChild(layoutRow);
 }
 
@@ -1751,6 +1800,59 @@ function readSeatingDragData(e) {
     const data = JSON.parse(e.dataTransfer.getData('text/plain'));
     return data && typeof data.studentId === 'number' ? data : null;
   } catch { return null; }
+}
+
+function buildSideToggle(label, dataKey, current, onChange) {
+  const group = el('div', { class: 'seating-side-toggle', 'data-toggle': dataKey });
+  group.appendChild(el('span', { class: 'muted' }, `${label}: `));
+  for (const side of ['left', 'right']) {
+    const btn = el('button', { class: 'secondary' + (side === current ? ' active' : '') }, side === 'left' ? 'Left' : 'Right');
+    btn.addEventListener('click', () => { if (side !== current) onChange(side); });
+    group.appendChild(btn);
+  }
+  return group;
+}
+
+function buildRoomFurnitureControls(classId, layout) {
+  const wrap = el('div', { class: 'row seating-furniture-controls' });
+  wrap.appendChild(buildSideToggle('Teacher\u2019s table', 'teacher', layout.teacherSide, (side) => {
+    Store.setSeatingTeacherSide(classId, side);
+    gotoSeating(classId, true);
+  }));
+  layout.doors.forEach((side, i) => {
+    wrap.appendChild(buildSideToggle(`Door ${i + 1}`, `door-${i}`, side, (newSide) => {
+      Store.setSeatingDoorSide(classId, i, newSide);
+      gotoSeating(classId, true);
+    }));
+  });
+  return wrap;
+}
+
+function buildDoorColumn(doors) {
+  const col = el('div', { class: 'room-doors' });
+  for (const d of doors) col.appendChild(el('div', { class: 'door-tab', 'data-door': d.i }, `Door ${d.i + 1}`));
+  return col;
+}
+
+function buildSeatingRoom(cls, classId, seating, editMode) {
+  const { layout } = seating;
+  const room = el('div', { class: 'seating-room' });
+
+  const front = el('div', { class: 'room-front' });
+  const teacherTable = el('div', { class: 'teacher-table' }, 'Teacher\u2019s table');
+  const whiteboard = el('div', { class: 'whiteboard' }, 'Whiteboard');
+  if (layout.teacherSide === 'left') front.append(teacherTable, whiteboard);
+  else front.append(whiteboard, teacherTable);
+  room.appendChild(front);
+
+  const doorsIndexed = layout.doors.map((side, i) => ({ side, i }));
+  const body = el('div', { class: 'room-body' });
+  body.appendChild(buildDoorColumn(doorsIndexed.filter((d) => d.side === 'left')));
+  body.appendChild(buildSeatGrid(cls, classId, seating, editMode));
+  body.appendChild(buildDoorColumn(doorsIndexed.filter((d) => d.side === 'right')));
+  room.appendChild(body);
+
+  return room;
 }
 
 function buildSeatGrid(cls, classId, seating, editMode) {

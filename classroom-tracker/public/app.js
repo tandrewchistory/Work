@@ -1095,14 +1095,15 @@ async function renderSeating(panel, cls, classId, editMode) {
 
   if (editMode) {
     panel.appendChild(buildSeatingResizeForm(classId, cls.seating_layout));
+    panel.appendChild(buildRoomFurnitureControls(classId, cls.seating_layout));
     panel.appendChild(el('p', { class: 'muted' }, 'Click a cell to toggle it between a seat and a blocked-out space.'));
-    panel.appendChild(buildSeatGrid(cls, classId, true));
+    panel.appendChild(buildSeatingRoom(cls, classId, true));
     return;
   }
 
   const layoutRow = el('div', { class: 'seating-layout-row' });
   layoutRow.appendChild(buildUnseatedPool(cls, classId));
-  layoutRow.appendChild(buildSeatGrid(cls, classId, false));
+  layoutRow.appendChild(buildSeatingRoom(cls, classId, false));
   panel.appendChild(layoutRow);
 }
 
@@ -1197,6 +1198,63 @@ function readSeatingDragData(e) {
     const data = JSON.parse(e.dataTransfer.getData('text/plain'));
     return data && typeof data.studentId === 'number' ? data : null;
   } catch { return null; }
+}
+
+function buildSideToggle(label, dataKey, current, onChange) {
+  const group = el('div', { class: 'seating-side-toggle', 'data-toggle': dataKey });
+  group.appendChild(el('span', { class: 'muted' }, `${label}: `));
+  for (const side of ['left', 'right']) {
+    const btn = el('button', { class: 'secondary' + (side === current ? ' active' : '') }, side === 'left' ? 'Left' : 'Right');
+    btn.addEventListener('click', () => { if (side !== current) onChange(side); });
+    group.appendChild(btn);
+  }
+  return group;
+}
+
+function buildRoomFurnitureControls(classId, layout) {
+  const wrap = el('div', { class: 'row seating-furniture-controls' });
+  wrap.appendChild(buildSideToggle('Teacher\u2019s table', 'teacher', layout.teacherSide, async (side) => {
+    try {
+      await api(`/api/classes/${classId}/seating/layout/teacher-table`, { method: 'PATCH', body: { side } });
+      gotoSeating(classId, true);
+    } catch (err) { alert(err.message); }
+  }));
+  layout.doors.forEach((side, i) => {
+    wrap.appendChild(buildSideToggle(`Door ${i + 1}`, `door-${i}`, side, async (newSide) => {
+      try {
+        await api(`/api/classes/${classId}/seating/layout/door`, { method: 'PATCH', body: { index: i, side: newSide } });
+        gotoSeating(classId, true);
+      } catch (err) { alert(err.message); }
+    }));
+  });
+  return wrap;
+}
+
+function buildDoorColumn(doors) {
+  const col = el('div', { class: 'room-doors' });
+  for (const d of doors) col.appendChild(el('div', { class: 'door-tab', 'data-door': d.i }, `Door ${d.i + 1}`));
+  return col;
+}
+
+function buildSeatingRoom(cls, classId, editMode) {
+  const layout = cls.seating_layout;
+  const room = el('div', { class: 'seating-room' });
+
+  const front = el('div', { class: 'room-front' });
+  const teacherTable = el('div', { class: 'teacher-table' }, 'Teacher\u2019s table');
+  const whiteboard = el('div', { class: 'whiteboard' }, 'Whiteboard');
+  if (layout.teacherSide === 'left') front.append(teacherTable, whiteboard);
+  else front.append(whiteboard, teacherTable);
+  room.appendChild(front);
+
+  const doorsIndexed = layout.doors.map((side, i) => ({ side, i }));
+  const body = el('div', { class: 'room-body' });
+  body.appendChild(buildDoorColumn(doorsIndexed.filter((d) => d.side === 'left')));
+  body.appendChild(buildSeatGrid(cls, classId, editMode));
+  body.appendChild(buildDoorColumn(doorsIndexed.filter((d) => d.side === 'right')));
+  room.appendChild(body);
+
+  return room;
 }
 
 function buildSeatGrid(cls, classId, editMode) {

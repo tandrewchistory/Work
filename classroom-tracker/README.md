@@ -78,6 +78,14 @@ too, even though seating isn't a foreign-keyed relationship: `seating_layout`
 and `seating_assignments` are JSON columns on `classes` (`db/seating.js`
 holds the cleanup helper the enrollment/student delete routes call).
 
+The layout also tracks basic room furniture: a whiteboard (always shown at
+the front, not configurable), two doors, and the teacher's table — the
+latter two each independently adjustable to the left or right side of the
+room from "Edit layout" mode, since real classrooms vary. These settings
+(`doors`, `teacherSide` on `seating_layout`) persist across resizing the
+grid; only a brand-new layout gets the defaults (doors on opposite sides,
+teacher's table on the left).
+
 ## Security notes
 
 This app currently has **no authentication** — that was a deliberate choice

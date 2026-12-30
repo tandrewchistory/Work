@@ -208,9 +208,48 @@ router.put('/:id/seating/layout', [
     if (inBounds(key) && !blockedSet.has(key)) assignments[key] = studentId;
   }
 
-  const layout = { rows, cols, blocked };
+  // Room furniture (doors, teacher's table) is independent of the grid size, so
+  // resizing keeps whatever sides were already set; only a brand-new layout gets defaults.
+  const layout = {
+    rows, cols, blocked,
+    doors: (prevLayout && prevLayout.doors) || ['left', 'right'],
+    teacherSide: (prevLayout && prevLayout.teacherSide) || 'left',
+  };
   saveSeating(cls.id, layout, assignments);
   res.json({ layout, assignments });
+}));
+
+// PATCH /api/classes/:id/seating/layout/door - set one door's side (left or right)
+router.patch('/:id/seating/layout/door', [
+  idParam,
+  body('index').isInt({ min: 0, max: 1 }).toInt(),
+  body('side').isIn(['left', 'right']),
+], validate, asyncHandler(async (req, res) => {
+  const cls = getClassOr404(req.params.id, res);
+  if (!cls) return;
+  const seating = getSeatingOr400(cls, res);
+  if (!seating) return;
+  const { layout, assignments } = seating;
+  const doors = [...layout.doors];
+  doors[req.body.index] = req.body.side;
+  const newLayout = { ...layout, doors };
+  saveSeating(cls.id, newLayout, assignments);
+  res.json({ layout: newLayout, assignments });
+}));
+
+// PATCH /api/classes/:id/seating/layout/teacher-table - set the teacher's table's side
+router.patch('/:id/seating/layout/teacher-table', [
+  idParam,
+  body('side').isIn(['left', 'right']),
+], validate, asyncHandler(async (req, res) => {
+  const cls = getClassOr404(req.params.id, res);
+  if (!cls) return;
+  const seating = getSeatingOr400(cls, res);
+  if (!seating) return;
+  const { layout, assignments } = seating;
+  const newLayout = { ...layout, teacherSide: req.body.side };
+  saveSeating(cls.id, newLayout, assignments);
+  res.json({ layout: newLayout, assignments });
 }));
 
 // PATCH /api/classes/:id/seating/layout/toggle - flip one cell between a seat and
