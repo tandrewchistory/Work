@@ -1,4 +1,10 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Classroom Ledger</title>
+<meta name="claude:search" content="A ledger-styled classroom planner for a teacher. Tracks classes with subject, venue, and a fortnightly odd/even-week timetable of 35-minute periods; each class has a roster, dated attendance, a gradebook, and dated lesson plans. Students are edited in place; backups export/import as JSON. Resembles a school admin or timetable app.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <style>
 :root {
@@ -258,6 +264,8 @@ td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size
 .banner strong { color: var(--tardy); }
 #file-input { display: none; }
 </style>
+</head>
+<body>
 
 <header>
   <div class="wordmark">
@@ -1508,3 +1516,5 @@ fileInput.addEventListener('change', () => {
   reader.readAsText(file);
 });
 </script>
+</body>
+</html>
