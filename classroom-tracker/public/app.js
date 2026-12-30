@@ -231,7 +231,7 @@ function render() {
   clear(app);
 
   if (parts[0] === 'classes' && parts[1]) {
-    renderClassDetail(Number(parts[1]), parts[2] || 'roster');
+    renderClassDetail(Number(parts[1]), parts[2] || 'roster', parts[3]);
   } else if (parts[0] === 'students' && parts[1]) {
     renderStudentDetail(Number(parts[1]));
   } else if (parts[0] === 'students') {
@@ -325,7 +325,7 @@ async function renderClassesList() {
 }
 
 /* ---------- Class detail ---------- */
-async function renderClassDetail(id, subtab) {
+async function renderClassDetail(id, subtab, extra) {
   clear(app);
   let cls;
   try {
@@ -360,7 +360,7 @@ async function renderClassDetail(id, subtab) {
   ]));
 
   const subtabs = el('div', { class: 'subtabs' });
-  for (const [key, label] of [['roster', 'Roster'], ['attendance', 'Attendance'], ['gradebook', 'Gradebook'], ['lessons', 'Lesson Plans']]) {
+  for (const [key, label] of [['roster', 'Roster'], ['attendance', 'Attendance'], ['gradebook', 'Gradebook'], ['lessons', 'Lesson Plans'], ['seating', 'Seating']]) {
     const btn = el('button', { class: key === subtab ? 'active' : '' }, label);
     btn.addEventListener('click', () => { location.hash = `#/classes/${id}/${key}`; });
     subtabs.appendChild(btn);
@@ -373,6 +373,7 @@ async function renderClassDetail(id, subtab) {
   if (subtab === 'attendance') return renderAttendance(panel, cls);
   if (subtab === 'gradebook') return renderGradebook(panel, cls, id);
   if (subtab === 'lessons') return renderLessons(panel, cls, id);
+  if (subtab === 'seating') return renderSeating(panel, cls, id, extra === 'edit');
   return renderRoster(panel, cls, id);
 }
 
@@ -1053,6 +1054,213 @@ function renderScheduleTerm(panel) {
     }
     panel.appendChild(card);
   }
+}
+
+/* ---------- Seating ---------- */
+
+// Navigating into/out of seating's layout-edit mode has to go through the hash (so the
+// URL and the UI never disagree) -- but if we're already there, setting the same hash
+// again wouldn't fire hashchange, so fall back to a direct re-render in that case.
+function gotoSeating(classId, edit) {
+  const target = `#/classes/${classId}/seating${edit ? '/edit' : ''}`;
+  if (location.hash === target) render();
+  else location.hash = target;
+}
+
+async function renderSeating(panel, cls, classId, editMode) {
+  panel.appendChild(el('p', { class: 'muted' }, 'Drag a student onto a seat to place them, drag between seats to swap, or drag back into "Unseated" to remove them. Set up rows, columns, and block out any cells that aren\u2019t real seats (aisles, a teacher\u2019s desk) to match the room.'));
+
+  if (!cls.seating_layout) {
+    panel.appendChild(buildSeatingSetupForm(classId));
+    return;
+  }
+
+  const toolbar = el('div', { class: 'row seating-toolbar' });
+  const editBtn = el('button', { class: 'secondary' }, editMode ? 'Done editing layout' : 'Edit layout');
+  editBtn.addEventListener('click', () => gotoSeating(classId, !editMode));
+  toolbar.appendChild(editBtn);
+  if (!editMode) {
+    const clearBtn = el('button', { class: 'secondary' }, 'Clear all seats');
+    clearBtn.addEventListener('click', async () => {
+      if (!Object.keys(cls.seating_assignments).length) return;
+      if (!confirm('Unseat every student in this class?')) return;
+      try {
+        await api(`/api/classes/${classId}/seating/assignments`, { method: 'DELETE' });
+        renderClassDetail(classId, 'seating');
+      } catch (err) { alert(err.message); }
+    });
+    toolbar.appendChild(clearBtn);
+  }
+  panel.appendChild(toolbar);
+
+  if (editMode) {
+    panel.appendChild(buildSeatingResizeForm(classId, cls.seating_layout));
+    panel.appendChild(el('p', { class: 'muted' }, 'Click a cell to toggle it between a seat and a blocked-out space.'));
+    panel.appendChild(buildSeatGrid(cls, classId, true));
+    return;
+  }
+
+  const layoutRow = el('div', { class: 'seating-layout-row' });
+  layoutRow.appendChild(buildUnseatedPool(cls, classId));
+  layoutRow.appendChild(buildSeatGrid(cls, classId, false));
+  panel.appendChild(layoutRow);
+}
+
+function buildSeatingSetupForm(classId) {
+  const wrap = el('div', {});
+  wrap.appendChild(el('p', {}, 'This class has no seating layout yet.'));
+  const rowsInput = el('input', { type: 'number', min: '1', max: '20', value: '5', class: 'seating-dim-input' });
+  const colsInput = el('input', { type: 'number', min: '1', max: '20', value: '6', class: 'seating-dim-input' });
+  const createBtn = el('button', {}, 'Create layout');
+  const errBox = el('div', {});
+  createBtn.addEventListener('click', async () => {
+    clear(errBox);
+    try {
+      await api(`/api/classes/${classId}/seating/layout`, { method: 'PUT', body: { rows: Number(rowsInput.value), cols: Number(colsInput.value) } });
+      gotoSeating(classId, true);
+    } catch (err) { showError(errBox, err); }
+  });
+  wrap.append(
+    el('div', { class: 'row' }, [
+      el('label', {}, ['Rows ', rowsInput]),
+      el('label', {}, ['Columns ', colsInput]),
+      createBtn,
+    ]),
+    errBox
+  );
+  return wrap;
+}
+
+function buildSeatingResizeForm(classId, layout) {
+  const rowsInput = el('input', { type: 'number', min: '1', max: '20', value: String(layout.rows), class: 'seating-dim-input' });
+  const colsInput = el('input', { type: 'number', min: '1', max: '20', value: String(layout.cols), class: 'seating-dim-input' });
+  const applyBtn = el('button', { class: 'secondary' }, 'Resize');
+  const errBox = el('div', {});
+  applyBtn.addEventListener('click', async () => {
+    clear(errBox);
+    try {
+      await api(`/api/classes/${classId}/seating/layout`, { method: 'PUT', body: { rows: Number(rowsInput.value), cols: Number(colsInput.value) } });
+      gotoSeating(classId, true);
+    } catch (err) { showError(errBox, err); }
+  });
+  const wrap = el('div', {});
+  wrap.append(
+    el('div', { class: 'row' }, [
+      el('label', {}, ['Rows ', rowsInput]),
+      el('label', {}, ['Columns ', colsInput]),
+      applyBtn,
+    ]),
+    errBox
+  );
+  return wrap;
+}
+
+function buildUnseatedPool(cls, classId) {
+  const seatedIds = new Set(Object.values(cls.seating_assignments));
+  const unseated = cls.roster.filter((s) => !seatedIds.has(s.student_id));
+
+  const pool = el('div', { class: 'seating-pool' });
+  pool.appendChild(el('h3', {}, `Unseated (${unseated.length})`));
+  const list = el('div', { class: 'seating-pool-list' });
+  if (!unseated.length) {
+    list.appendChild(el('p', { class: 'muted' }, cls.roster.length ? 'Everyone has a seat.' : 'No students enrolled yet.'));
+  } else {
+    for (const s of unseated) list.appendChild(buildSeatingChip(s.student_id, s.name));
+  }
+  list.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; list.classList.add('seating-dragover'); });
+  list.addEventListener('dragleave', () => list.classList.remove('seating-dragover'));
+  list.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    list.classList.remove('seating-dragover');
+    const data = readSeatingDragData(e);
+    if (!data || !data.fromSeat) return;
+    try {
+      await api(`/api/classes/${classId}/seating/assignments/${data.fromSeat}`, { method: 'DELETE' });
+      renderClassDetail(classId, 'seating');
+    } catch (err) { alert(err.message); }
+  });
+  pool.appendChild(list);
+  return pool;
+}
+
+function buildSeatingChip(studentId, name, fromSeat) {
+  const chip = el('div', { class: 'chip seating-chip', draggable: true, 'data-student': studentId }, name);
+  chip.addEventListener('dragstart', (e) => {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', JSON.stringify({ studentId, fromSeat: fromSeat || null }));
+  });
+  return chip;
+}
+
+function readSeatingDragData(e) {
+  try {
+    const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+    return data && typeof data.studentId === 'number' ? data : null;
+  } catch { return null; }
+}
+
+function buildSeatGrid(cls, classId, editMode) {
+  const layout = cls.seating_layout;
+  const assignments = cls.seating_assignments;
+  const rosterById = new Map(cls.roster.map((s) => [s.student_id, s]));
+  const grid = el('div', { class: 'seating-grid' });
+  grid.style.gridTemplateColumns = `repeat(${layout.cols}, 1fr)`;
+  grid.style.gridTemplateRows = `repeat(${layout.rows}, 1fr)`;
+
+  for (let r = 0; r < layout.rows; r++) {
+    for (let c = 0; c < layout.cols; c++) {
+      const key = `${r}-${c}`;
+      const blocked = layout.blocked.includes(key);
+
+      if (editMode) {
+        const cell = el('div', { class: 'seat-cell seat-cell-editable' + (blocked ? ' seat-cell-blocked' : ''), 'data-seat': key });
+        cell.title = blocked ? 'Click to make this a seat' : 'Click to block this cell out';
+        if (!blocked) cell.appendChild(el('div', { class: 'seat-label' }, 'Seat'));
+        cell.addEventListener('click', async () => {
+          try {
+            await api(`/api/classes/${classId}/seating/layout/toggle`, { method: 'PATCH', body: { seat: key } });
+            gotoSeating(classId, true);
+          } catch (err) { alert(err.message); }
+        });
+        grid.appendChild(cell);
+        continue;
+      }
+
+      if (blocked) { grid.appendChild(el('div', { class: 'seat-cell seat-cell-blocked' })); continue; }
+
+      const studentId = assignments[key];
+      const student = studentId != null ? rosterById.get(studentId) : null;
+      const cell = el('div', { class: 'seat-cell seat' + (student ? ' seat-occupied' : ''), 'data-seat': key });
+      if (student) {
+        cell.draggable = true;
+        cell.appendChild(el('div', { class: 'seat-student' }, student.name));
+        cell.addEventListener('dragstart', (e) => {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', JSON.stringify({ studentId, fromSeat: key }));
+        });
+      } else {
+        cell.appendChild(el('div', { class: 'seat-empty-label' }, 'Empty'));
+      }
+      cell.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; cell.classList.add('seating-dragover'); });
+      cell.addEventListener('dragleave', () => cell.classList.remove('seating-dragover'));
+      cell.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        cell.classList.remove('seating-dragover');
+        const data = readSeatingDragData(e);
+        if (!data) return;
+        try {
+          const result = await api(`/api/classes/${classId}/seating/assignments/${key}`, { method: 'PUT', body: { student_id: data.studentId } });
+          const displacedStudentId = result.displaced_student_id;
+          if (displacedStudentId != null && data.fromSeat && data.fromSeat !== key) {
+            await api(`/api/classes/${classId}/seating/assignments/${data.fromSeat}`, { method: 'PUT', body: { student_id: displacedStudentId } });
+          }
+          renderClassDetail(classId, 'seating');
+        } catch (err) { alert(err.message); }
+      });
+      grid.appendChild(cell);
+    }
+  }
+  return grid;
 }
 
 /* ---------- Students list ---------- */

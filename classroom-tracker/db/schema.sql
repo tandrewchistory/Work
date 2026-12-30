@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS classes (
   venue            TEXT CHECK (length(venue) <= 50),
   odd_week_slots   TEXT CHECK (length(odd_week_slots) <= 2000), -- JSON-encoded array of {day,time}
   even_week_slots  TEXT CHECK (length(even_week_slots) <= 2000), -- JSON-encoded array of {day,time}
+  seating_layout      TEXT CHECK (seating_layout IS NULL OR length(seating_layout) <= 4000), -- JSON {rows,cols,blocked}
+  seating_assignments TEXT CHECK (seating_assignments IS NULL OR length(seating_assignments) <= 4000), -- JSON {"r-c": student_id}
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 

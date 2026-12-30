@@ -3,6 +3,7 @@
 const express = require('express');
 const { body, param, query } = require('express-validator');
 const db = require('../db');
+const { unseatStudentFromClass } = require('../db/seating');
 const validate = require('../middleware/validate');
 const asyncHandler = require('../middleware/asyncHandler');
 
@@ -91,7 +92,9 @@ router.put('/:id', [idParam, ...studentBody], validate, asyncHandler(async (req,
 router.delete('/:id', idParam, validate, asyncHandler(async (req, res) => {
   const student = getStudentOr404(req.params.id, res);
   if (!student) return;
+  const classIds = db.prepare('SELECT DISTINCT class_id FROM enrollments WHERE student_id = ?').all(student.id).map((r) => r.class_id);
   db.prepare('DELETE FROM students WHERE id = ?').run(student.id);
+  for (const classId of classIds) unseatStudentFromClass(classId, student.id);
   res.status(204).end();
 }));
 

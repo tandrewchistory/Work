@@ -29,6 +29,7 @@ header {
   padding: 14px 24px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
 }
 
 header h1 {
@@ -246,7 +247,37 @@ td.form-class { color: var(--muted); font-size: 13px; }
   .month-cell-count, .month-cell-note { font-size: 9px; }
 }
 
-.subtabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
-.subtabs button { border-radius: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); padding: 8px 4px; }
+.subtabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+.subtabs button { border-radius: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); padding: 8px 4px; white-space: nowrap; flex-shrink: 0; }
 .subtabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
 .subtabs button:hover { background: none; color: var(--accent); }
+
+.seating-dim-input { width: 56px; }
+.seating-toolbar { margin-bottom: 14px; }
+.seating-layout-row { display: grid; grid-template-columns: 180px 1fr; gap: 20px; align-items: start; }
+.seating-pool { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.seating-pool h3 { margin: 0 0 10px; font-size: 14px; }
+.seating-pool-list { display: flex; flex-direction: column; gap: 8px; min-height: 60px; border-radius: 6px; transition: background 0.1s; }
+.seating-pool-list.seating-dragover { background: #eef1fd; outline: 1px dashed var(--accent); }
+.seating-chip { cursor: grab; text-align: center; }
+.seating-chip:active { cursor: grabbing; }
+
+.seating-grid { display: grid; gap: 8px; }
+.seat-cell {
+  border: 1px solid var(--border); border-radius: 8px; min-height: 64px;
+  display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px;
+}
+.seat-cell-blocked { border-style: dashed; background: var(--bg); opacity: 0.5; }
+.seat-cell-editable { cursor: pointer; }
+.seat-cell-editable:hover { border-color: var(--accent); }
+.seat-cell-editable .seat-label { font-size: 11px; color: var(--muted); }
+.seat-empty-label { font-size: 11px; color: var(--muted); }
+.seat.seating-dragover { background: #eef1fd; border-color: var(--accent); }
+.seat-occupied { background: #e9f7ec; border-color: var(--present); cursor: grab; }
+.seat-occupied:active { cursor: grabbing; }
+.seat-student { font-size: 12.5px; line-height: 1.25; word-break: break-word; }
+
+@media (max-width: 700px) {
+  .seating-layout-row { grid-template-columns: 1fr; }
+  .seat-cell { min-height: 48px; }
+}

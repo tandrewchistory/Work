@@ -76,7 +76,27 @@ function parseClass(cls) {
     ...cls,
     odd_week_slots: JSON.parse(cls.odd_week_slots || '[]'),
     even_week_slots: JSON.parse(cls.even_week_slots || '[]'),
+    seating_layout: cls.seating_layout ? JSON.parse(cls.seating_layout) : null,
+    seating_assignments: cls.seating_assignments ? JSON.parse(cls.seating_assignments) : {},
   };
+}
+
+const MAX_SEATING_DIM = 20;
+const seatKeyPattern = /^\d+-\d+$/;
+
+function getSeatingOr400(cls, res) {
+  const layout = cls.seating_layout ? JSON.parse(cls.seating_layout) : null;
+  const assignments = cls.seating_assignments ? JSON.parse(cls.seating_assignments) : {};
+  if (!layout) {
+    res.status(400).json({ error: 'This class has no seating layout yet' });
+    return null;
+  }
+  return { layout, assignments };
+}
+
+function saveSeating(classId, layout, assignments) {
+  db.prepare('UPDATE classes SET seating_layout = ?, seating_assignments = ? WHERE id = ?')
+    .run(JSON.stringify(layout), JSON.stringify(assignments), classId);
 }
 
 function getClassOr404(id, res) {
@@ -162,6 +182,115 @@ router.post('/:id/enrollments', [
   ).run(cls.id, student.id);
   const enrollment = db.prepare('SELECT * FROM enrollments WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(enrollment);
+}));
+
+// PUT /api/classes/:id/seating/layout - create or resize the seat grid (rows x cols).
+// Blocked cells and assignments that fall outside the new bounds are dropped.
+router.put('/:id/seating/layout', [
+  idParam,
+  body('rows').isInt({ min: 1, max: MAX_SEATING_DIM }).toInt(),
+  body('cols').isInt({ min: 1, max: MAX_SEATING_DIM }).toInt(),
+], validate, asyncHandler(async (req, res) => {
+  const cls = getClassOr404(req.params.id, res);
+  if (!cls) return;
+  const { rows, cols } = req.body;
+  const prevLayout = cls.seating_layout ? JSON.parse(cls.seating_layout) : null;
+  const prevAssignments = cls.seating_assignments ? JSON.parse(cls.seating_assignments) : {};
+
+  const inBounds = (key) => {
+    const [r, c] = key.split('-').map(Number);
+    return r < rows && c < cols;
+  };
+  const blocked = ((prevLayout && prevLayout.blocked) || []).filter(inBounds);
+  const blockedSet = new Set(blocked);
+  const assignments = {};
+  for (const [key, studentId] of Object.entries(prevAssignments)) {
+    if (inBounds(key) && !blockedSet.has(key)) assignments[key] = studentId;
+  }
+
+  const layout = { rows, cols, blocked };
+  saveSeating(cls.id, layout, assignments);
+  res.json({ layout, assignments });
+}));
+
+// PATCH /api/classes/:id/seating/layout/toggle - flip one cell between a seat and
+// a blocked-out space (an aisle, the teacher's desk, etc). Unassigns it if blocked.
+router.patch('/:id/seating/layout/toggle', [
+  idParam,
+  body('seat').matches(seatKeyPattern).withMessage('seat must look like "row-col"'),
+], validate, asyncHandler(async (req, res) => {
+  const cls = getClassOr404(req.params.id, res);
+  if (!cls) return;
+  const seating = getSeatingOr400(cls, res);
+  if (!seating) return;
+  const { layout, assignments } = seating;
+  const { seat } = req.body;
+  const blocked = new Set(layout.blocked);
+  if (blocked.has(seat)) {
+    blocked.delete(seat);
+  } else {
+    blocked.add(seat);
+    delete assignments[seat];
+  }
+  const newLayout = { ...layout, blocked: [...blocked] };
+  saveSeating(cls.id, newLayout, assignments);
+  res.json({ layout: newLayout, assignments });
+}));
+
+// PUT /api/classes/:id/seating/assignments/:seat - seat a student (must already be
+// enrolled in this class). If the seat was occupied, the previous occupant is
+// reported back as displaced so the client can re-seat or pool them.
+router.put('/:id/seating/assignments/:seat', [
+  idParam,
+  param('seat').matches(seatKeyPattern).withMessage('seat must look like "row-col"'),
+  body('student_id').isInt({ min: 1 }).toInt(),
+], validate, asyncHandler(async (req, res) => {
+  const cls = getClassOr404(req.params.id, res);
+  if (!cls) return;
+  const seating = getSeatingOr400(cls, res);
+  if (!seating) return;
+  const { layout, assignments } = seating;
+  const seat = req.params.seat;
+  const [r, c] = seat.split('-').map(Number);
+  if (r >= layout.rows || c >= layout.cols) return res.status(400).json({ error: 'Seat is out of range' });
+  if (layout.blocked.includes(seat)) return res.status(400).json({ error: 'That cell is not a seat' });
+
+  const studentId = req.body.student_id;
+  const enrolled = db.prepare('SELECT 1 FROM enrollments WHERE class_id = ? AND student_id = ?').get(cls.id, studentId);
+  if (!enrolled) return res.status(400).json({ error: 'Student is not enrolled in this class' });
+
+  for (const key of Object.keys(assignments)) {
+    if (assignments[key] === studentId) delete assignments[key];
+  }
+  const displacedStudentId = assignments[seat] ?? null;
+  assignments[seat] = studentId;
+  saveSeating(cls.id, layout, assignments);
+  res.json({ assignments, displaced_student_id: displacedStudentId });
+}));
+
+// DELETE /api/classes/:id/seating/assignments/:seat - unseat whoever is there
+router.delete('/:id/seating/assignments/:seat', [
+  idParam,
+  param('seat').matches(seatKeyPattern).withMessage('seat must look like "row-col"'),
+], validate, asyncHandler(async (req, res) => {
+  const cls = getClassOr404(req.params.id, res);
+  if (!cls) return;
+  const seating = getSeatingOr400(cls, res);
+  if (!seating) return;
+  const { layout, assignments } = seating;
+  delete assignments[req.params.seat];
+  saveSeating(cls.id, layout, assignments);
+  res.json({ assignments });
+}));
+
+// DELETE /api/classes/:id/seating/assignments - unseat everyone in this class
+router.delete('/:id/seating/assignments', idParam, validate, asyncHandler(async (req, res) => {
+  const cls = getClassOr404(req.params.id, res);
+  if (!cls) return;
+  const seating = getSeatingOr400(cls, res);
+  if (!seating) return;
+  saveSeating(cls.id, seating.layout, {});
+  res.json({ assignments: {} });
 }));
 
 module.exports = router;

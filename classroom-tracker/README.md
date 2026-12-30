@@ -61,6 +61,23 @@ every 2027 term happens to start on a Monday. A date outside this range
 (any year but 2027) shows "Outside school year" with no sessions; add
 another year's dates the same way to extend it.
 
+## Seating
+
+A "Seating" tab on each class lets you lay out the room as a grid (rows x
+columns) and drag enrolled students onto it. Different classrooms can have
+different shapes: in "Edit layout" mode, click any cell to block it out
+(an aisle, the teacher's desk, an odd-shaped room) so it isn't a seat at
+all, rather than just leaving it empty.
+
+Drag a student chip from "Unseated" onto a seat to place them, drag a
+seated student onto another seat to swap the two, or drag a seated student
+back into "Unseated" to remove them. Resizing the layout smaller drops any
+blocked cells or seat assignments that fall outside the new bounds.
+Unenrolling a student (or deleting them outright) always clears their seat
+too, even though seating isn't a foreign-keyed relationship: `seating_layout`
+and `seating_assignments` are JSON columns on `classes` (`db/seating.js`
+holds the cleanup helper the enrollment/student delete routes call).
+
 ## Security notes
 
 This app currently has **no authentication** — that was a deliberate choice

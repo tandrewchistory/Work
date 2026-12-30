@@ -21,4 +21,15 @@ db.pragma('journal_mode = WAL');
 const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
 db.exec(schema);
 
+// `CREATE TABLE IF NOT EXISTS` doesn't retroactively add columns to a classes table
+// that already existed before the seating feature -- patch it in for databases
+// created by an earlier version of this app.
+const classColumns = new Set(db.prepare('PRAGMA table_info(classes)').all().map((c) => c.name));
+if (!classColumns.has('seating_layout')) {
+  db.exec("ALTER TABLE classes ADD COLUMN seating_layout TEXT CHECK (seating_layout IS NULL OR length(seating_layout) <= 4000)");
+}
+if (!classColumns.has('seating_assignments')) {
+  db.exec("ALTER TABLE classes ADD COLUMN seating_assignments TEXT CHECK (seating_assignments IS NULL OR length(seating_assignments) <= 4000)");
+}
+
 module.exports = db;
