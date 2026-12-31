@@ -135,6 +135,18 @@ function defaultScheduleDate() {
   return (t >= '2027-01-01' && t <= '2027-12-31') ? t : TERMS_2027[0].start;
 }
 
+// A class's timetable only holds for one semester — Term 1 & 2, or Term 3 & 4 — since
+// the real timetable changes between them. A class that continues into the other
+// semester (same teaching group, new slots) is entered as a separate class record.
+const SEMESTERS = [
+  { value: 1, label: 'Semester 1 (Term 1 & 2)' },
+  { value: 2, label: 'Semester 2 (Term 3 & 4)' },
+];
+function termSemester(term) {
+  const idx = TERMS_2027.indexOf(term);
+  return idx < 0 ? null : Math.floor(idx / 2) + 1;
+}
+
 // Everything the schedule views need to know about one calendar date: which term (if
 // any) it falls in, which week of that term (0-indexed) and whether that week is Odd or
 // Even, whether it's a weekend/holiday/vacation day, and whether school actually runs.
@@ -166,6 +178,7 @@ function getSessionsForDate(iso, classes, lessons) {
   const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
   const sessions = [];
   for (const cls of classes) {
+    if (termSemester(info.term) !== (cls.semester || 1)) continue;
     for (const slot of (cls[field] || [])) {
       if (slot.day === info.dow) {
         sessions.push({ classId: cls.id, className: cls.name, subject: cls.subject, venue: cls.venue, time: slot.time, end: slot.end });
@@ -284,6 +297,12 @@ function buildSubjectSelect(selected) {
   select.value = selected || SUBJECTS[0];
   return select;
 }
+function buildSemesterSelect(selected) {
+  const select = el('select', {});
+  for (const s of SEMESTERS) select.appendChild(el('option', { value: String(s.value) }, s.label));
+  select.value = String(selected || 1);
+  return select;
+}
 
 function compareClasses(a, b, sortBy) {
   const byLevel = () => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level);
@@ -312,6 +331,12 @@ async function renderClassesList() {
     el('div', {}, [el('label', {}, 'Venue'), venue])
   );
 
+  const semesterSelect = buildSemesterSelect();
+  const semesterRow = el('div', { class: 'row' }, [
+    el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
+    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
+  ]);
+
   const oddPicker = buildSlotPicker();
   const evenPicker = buildSlotPicker();
   const slotsRow = el('div', { class: 'row' });
@@ -322,7 +347,7 @@ async function renderClassesList() {
 
   const submit = el('button', { type: 'submit' }, 'Add class');
   const errBox = el('div', {});
-  form.append(topRow, slotsRow, submit, errBox);
+  form.append(topRow, semesterRow, slotsRow, submit, errBox);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     clear(errBox);
@@ -331,6 +356,7 @@ async function renderClassesList() {
         method: 'POST',
         body: {
           level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
+          semester: Number(semesterSelect.value),
           odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
         },
       });
@@ -396,7 +422,7 @@ async function renderClassesList() {
 
       const table = el('table');
       table.appendChild(el('thead', {}, el('tr', {}, [
-        el('th', {}, 'Level'), el('th', {}, 'Class / Teaching Group'), el('th', {}, 'Subject'), el('th', {}, 'Venue'),
+        el('th', {}, 'Level'), el('th', {}, 'Class / Teaching Group'), el('th', {}, 'Subject'), el('th', {}, 'Venue'), el('th', {}, 'Sem'),
         el('th', {}, 'Odd Week Slots'), el('th', {}, 'Even Week Slots'),
         el('th', {}, 'Students'), el('th', {}, ''),
       ])));
@@ -410,7 +436,7 @@ async function renderClassesList() {
           renderClassesList();
         });
         const tr = el('tr', { class: 'clickable' }, [
-          el('td', {}, c.level), el('td', {}, c.teaching_group), el('td', {}, c.subject), el('td', {}, c.venue || ''),
+          el('td', {}, c.level), el('td', {}, c.teaching_group), el('td', {}, c.subject), el('td', {}, c.venue || ''), el('td', {}, String(c.semester || 1)),
           el('td', { class: 'form-class' }, formatSlots(c.odd_week_slots)), el('td', { class: 'form-class' }, formatSlots(c.even_week_slots)),
           el('td', {}, String(c.student_count)), el('td', {}, del),
         ]);
@@ -448,6 +474,7 @@ async function renderClassDetail(id, subtab, extra) {
   }
 
   const infoItems = [
+    el('span', {}, ['Semester ', el('strong', {}, String(cls.semester || 1))]),
     cls.venue ? el('span', {}, ['Venue ', el('strong', {}, cls.venue)]) : null,
     cls.odd_week_slots && cls.odd_week_slots.length ? el('span', {}, ['Odd wk ', el('strong', {}, formatSlots(cls.odd_week_slots))]) : null,
     cls.even_week_slots && cls.even_week_slots.length ? el('span', {}, ['Even wk ', el('strong', {}, formatSlots(cls.even_week_slots))]) : null,
@@ -460,7 +487,7 @@ async function renderClassDetail(id, subtab, extra) {
   ]));
 
   const subtabs = el('div', { class: 'subtabs' });
-  for (const [key, label] of [['roster', 'Roster'], ['attendance', 'Attendance'], ['gradebook', 'Gradebook'], ['lessons', 'Lesson Plans'], ['seating', 'Seating']]) {
+  for (const [key, label] of [['roster', 'Roster'], ['attendance', 'Attendance'], ['gradebook', 'Gradebook'], ['lessons', 'Lesson Plans'], ['dates', 'Lesson Dates'], ['seating', 'Seating']]) {
     const btn = el('button', { class: key === subtab ? 'active' : '' }, label);
     btn.addEventListener('click', () => { location.hash = `#/classes/${id}/${key}`; });
     subtabs.appendChild(btn);
@@ -473,8 +500,65 @@ async function renderClassDetail(id, subtab, extra) {
   if (subtab === 'attendance') return renderAttendance(panel, cls);
   if (subtab === 'gradebook') return renderGradebook(panel, cls, id);
   if (subtab === 'lessons') return renderLessons(panel, cls, id);
+  if (subtab === 'dates') return renderClassDates(panel, cls);
   if (subtab === 'seating') return renderSeating(panel, cls, id, extra === 'edit');
   return renderRoster(panel, cls, id);
+}
+
+// Every actual calendar date this class meets, grouped by term -- resolved from its
+// odd/even-week slots against the real term calendar, restricted to the one semester
+// (Term 1+2 or Term 3+4) its timetable is entered for.
+function classLessonDates(cls) {
+  const semester = cls.semester || 1;
+  const terms = TERMS_2027.filter((t) => termSemester(t) === semester);
+  return terms.map((term) => {
+    const dates = [];
+    let cursor = term.start;
+    while (cursor <= term.end) {
+      const info = getDayInfo(cursor);
+      if (info.isSchoolDay) {
+        const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
+        for (const slot of (cls[field] || [])) {
+          if (slot.day === info.dow) dates.push({ date: cursor, time: slot.time, end: slot.end, parity: info.parity });
+        }
+      }
+      cursor = addDaysISO(cursor, 1);
+    }
+    dates.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+    return { term, dates };
+  });
+}
+
+function renderClassDates(panel, cls) {
+  panel.appendChild(el('h2', {}, 'Lesson Dates'));
+  const blocks = classLessonDates(cls);
+  const total = blocks.reduce((sum, b) => sum + b.dates.length, 0);
+  if (!total) {
+    panel.appendChild(el('p', { class: 'muted' }, 'No lesson dates yet — add odd/even week slots for this class under Edit class.'));
+  }
+  for (const { term, dates } of blocks) {
+    const card = el('div', { class: 'term-card' });
+    card.appendChild(el('div', { class: 'term-card-header' }, [
+      el('div', { class: 'term-card-name' }, term.name),
+      el('span', { class: 'term-card-dates' }, `${formatDateLong(term.start)} – ${formatDateLong(term.end)}`),
+    ]));
+    if (!dates.length) {
+      card.appendChild(el('p', { class: 'muted' }, 'No sessions fall in this term.'));
+    } else {
+      const list = el('div', { class: 'lesson-date-list' });
+      for (const d of dates) {
+        const row = el('div', { class: 'lesson-date-row' }, [
+          el('span', { class: 'lesson-date-day' }, formatDateLong(d.date)),
+          el('span', { class: 'lesson-date-time' }, `${formatTime(d.time)}–${formatTime(d.end)}`),
+          el('span', { class: `lesson-date-parity parity-${d.parity.toLowerCase()}` }, d.parity),
+        ]);
+        row.addEventListener('click', () => { location.hash = `#/schedule/day/${d.date}`; });
+        list.appendChild(row);
+      }
+      card.appendChild(list);
+    }
+    panel.appendChild(card);
+  }
 }
 
 function renderClassEdit(panel, cls, id) {
@@ -493,6 +577,12 @@ function renderClassEdit(panel, cls, id) {
     el('div', {}, [el('label', {}, 'Venue'), venue])
   );
 
+  const semesterSelect = buildSemesterSelect(cls.semester);
+  const semesterRow = el('div', { class: 'row' }, [
+    el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
+    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
+  ]);
+
   const oddPicker = buildSlotPicker(cls.odd_week_slots);
   const evenPicker = buildSlotPicker(cls.even_week_slots);
   const slotsRow = el('div', { class: 'row' });
@@ -504,7 +594,7 @@ function renderClassEdit(panel, cls, id) {
   const errBox = el('div', {});
   const saveBtn = el('button', { type: 'submit' }, 'Save');
   const cancelBtn = el('button', { type: 'button', class: 'secondary' }, 'Cancel');
-  form.append(topRow, slotsRow, el('div', { class: 'edit-actions' }, [saveBtn, cancelBtn]));
+  form.append(topRow, semesterRow, slotsRow, el('div', { class: 'edit-actions' }, [saveBtn, cancelBtn]));
 
   cancelBtn.addEventListener('click', () => { location.hash = `#/classes/${id}/roster`; });
   form.addEventListener('submit', async (e) => {
@@ -515,6 +605,7 @@ function renderClassEdit(panel, cls, id) {
         method: 'PUT',
         body: {
           level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
+          semester: Number(semesterSelect.value),
           odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
         },
       });

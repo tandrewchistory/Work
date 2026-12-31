@@ -37,6 +37,9 @@ if (!classColumns.has('level')) {
 if (!classColumns.has('teaching_group')) {
   db.exec("ALTER TABLE classes ADD COLUMN teaching_group TEXT CHECK (teaching_group IS NULL OR (length(trim(teaching_group)) > 0 AND length(teaching_group) <= 100))");
 }
+if (!classColumns.has('semester')) {
+  db.exec("ALTER TABLE classes ADD COLUMN semester INTEGER NOT NULL DEFAULT 1 CHECK (semester IN (1, 2))");
+}
 
 // Classes created before Level/Teaching Group existed only have a free-text `name`
 // (e.g. "Sec 3 Amanah") and no `level`/`teaching_group`. Backfill those from `name`

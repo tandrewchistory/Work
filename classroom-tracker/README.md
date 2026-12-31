@@ -35,14 +35,22 @@ Optional environment variables:
   dropdown and 35-minute-interval start/end time dropdowns (7:30am–3:05pm
   start, 8:05am–3:40pm end, end always after start — so a class can span
   more than one period), for a fortnightly odd/even-week timetable
-  rotation. Stored as JSON in the database. Editable after creation via
-  "Edit class" on the class detail page. The Classes list can be filtered
-  by level and subject and sorted by level, subject, or teaching group.
-  Classes created before this existed (free-text `name` + `subject`, no
-  `level`/`teaching_group`) are migrated automatically on server start —
-  `level`/`teaching_group` are parsed out of the old `name` (defaulting to
-  Sec 1 if it didn't start with "Sec N"), `subject` defaults to "Other" if
-  it was blank, and `name` is recomputed into the new composed format.
+  rotation. Also has `semester` (1 or 2): a class's timetable is only
+  assumed accurate for one semester (1 = Term 1 & 2, 2 = Term 3 & 4), since
+  the real timetable changes between them — a class that continues into
+  the other semester with different slots is entered as a separate class
+  record rather than edited in place. Everything that resolves slots
+  against the calendar (Schedule, and the class's own "Lesson Dates" tab)
+  only considers a class during its own semester's terms. Stored as JSON
+  in the database. Editable after creation via "Edit class" on the class
+  detail page. The Classes list can be filtered by level and subject and
+  sorted by level, subject, or teaching group. Classes created before this
+  existed (free-text `name` + `subject`, no `level`/`teaching_group`) are
+  migrated automatically on server start — `level`/`teaching_group` are
+  parsed out of the old `name` (defaulting to Sec 1 if it didn't start
+  with "Sec N"), `subject` defaults to "Other" if it was blank, `semester`
+  defaults to 1 for any class saved before it existed, and `name` is
+  recomputed into the new composed format.
 - **students** — a student, independent of any particular class. Has a
   `full_name` (legal/registered name), `name` (preferred/called name), and
   `form_class` (homeroom/tutor group) — all required, and all editable
@@ -65,7 +73,12 @@ Optional environment variables:
 - **grades** — one score per assignment per enrollment
 - **lessons** — a lesson plan belonging to a class: `date` (optional),
   `topic` (required), `objectives`, `resources`, and `notes`. Shown and
-  edited on the class's "Lesson Plans" tab, sorted by date
+  edited on the class's "Lesson Plans" tab, sorted by date. Distinct from
+  the class's "Lesson Dates" tab, which isn't a saved record at all — it
+  resolves the class's odd/even-week slots against the real term calendar
+  and lists every actual calendar date the class meets, grouped by term
+  (only the term(s) in the class's own semester), with a click-through to
+  that date's Schedule Day view
 
 ## Schedule
 
