@@ -890,13 +890,38 @@ async function renderRoster(panel, cls, classId) {
   });
 }
 
+// The flat, chronologically-sorted list of actual calendar dates this class meets,
+// across every term in its own semester -- shared by Attendance (so only a date the
+// class actually has can be marked) and anywhere else that needs the same list.
+function classLessonDateList(cls) {
+  return classLessonDates(cls).flatMap((b) => b.dates.map((d) => d.date));
+}
+
 async function renderAttendance(panel, cls) {
   panel.appendChild(el('h2', {}, 'Attendance'));
 
-  const today = new Date().toISOString().slice(0, 10);
-  const dateInput = el('input', { type: 'date', value: today });
-  const row = el('div', { class: 'row' }, [el('div', {}, [el('label', {}, 'Date'), dateInput])]);
+  const lessonDates = classLessonDateList(cls);
+  const today = todayISO();
+  let defaultDate = '';
+  if (lessonDates.length) {
+    const past = lessonDates.filter((d) => d <= today);
+    defaultDate = past.length ? past[past.length - 1] : lessonDates[0];
+  }
+
+  const dateSelect = el('select', {});
+  if (!lessonDates.length) {
+    dateSelect.appendChild(el('option', { value: '' }, 'No scheduled dates yet'));
+    dateSelect.disabled = true;
+  } else {
+    for (const d of lessonDates) dateSelect.appendChild(el('option', { value: d }, formatDateLong(d)));
+    dateSelect.value = defaultDate;
+  }
+  const row = el('div', { class: 'row' }, [el('div', {}, [el('label', {}, 'Date'), dateSelect])]);
   panel.appendChild(row);
+  if (!lessonDates.length) {
+    panel.appendChild(el('p', { class: 'muted' }, 'Add odd/even week slots for this class under Edit class before taking attendance.'));
+    return;
+  }
 
   const tableWrap = el('div');
   panel.appendChild(tableWrap);
@@ -910,7 +935,7 @@ async function renderAttendance(panel, cls) {
     clear(tableWrap);
     clear(errBox);
     try {
-      const data = await api(`/api/classes/${cls.id}/attendance?date=${dateInput.value}`);
+      const data = await api(`/api/classes/${cls.id}/attendance?date=${dateSelect.value}`);
       currentRoster = data.roster;
       const table = el('table');
       table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Student'), el('th', {}, 'Status'), el('th', {}, 'Notes')])));
@@ -935,13 +960,13 @@ async function renderAttendance(panel, cls) {
     } catch (err) { showError(errBox, err); }
   }
 
-  dateInput.addEventListener('change', loadForDate);
+  dateSelect.addEventListener('change', loadForDate);
   saveBtn.addEventListener('click', async () => {
     clear(errBox);
     const records = currentRoster.filter((r) => r.status).map((r) => ({ enrollment_id: r.enrollment_id, status: r.status, notes: r.notes || undefined }));
     if (!records.length) { showError(errBox, new Error('Mark at least one status before saving.')); return; }
     try {
-      await api(`/api/classes/${cls.id}/attendance`, { method: 'POST', body: { date: dateInput.value, records } });
+      await api(`/api/classes/${cls.id}/attendance`, { method: 'POST', body: { date: dateSelect.value, records } });
       loadForDate();
     } catch (err) { showError(errBox, err); }
   });
@@ -1840,7 +1865,7 @@ async function renderStudentView(panel, id, student) {
     panel.appendChild(el('p', { class: 'muted' }, 'Not enrolled in any classes yet.'));
   } else {
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Attendance'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
@@ -1848,7 +1873,9 @@ async function renderStudentView(panel, id, student) {
         await api(`/api/enrollments/${c.enrollment_id}`, { method: 'DELETE' });
         renderStudentDetail(id);
       });
-      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, remove)]);
+      const att = c.attendance;
+      const attText = att.total ? `${Math.round(att.rate * 100)}% (${att.present + att.tardy}/${att.total})` : 'No record yet';
+      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, attText), el('td', {}, remove)]);
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);

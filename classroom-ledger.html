@@ -871,6 +871,18 @@ function requiredColor(value) {
   return value;
 }
 
+// A student's attendance rate for one enrollment: present and tardy both count as
+// having attended (tardy still means they showed up), absent and excused don't.
+// `null` while nothing has been marked yet, rather than a misleading 0%.
+function attendanceSummary(enrollmentId) {
+  const records = state.attendance.filter((a) => a.enrollment_id === enrollmentId);
+  const counts = { present: 0, absent: 0, tardy: 0, excused: 0 };
+  for (const r of records) counts[r.status] = (counts[r.status] || 0) + 1;
+  const total = records.length;
+  const rate = total ? (counts.present + counts.tardy) / total : null;
+  return { ...counts, total, rate };
+}
+
 const Store = {
   /* ---- classes ---- */
   listClasses() {
@@ -1162,7 +1174,7 @@ const Store = {
       .filter((e) => e.student_id === id)
       .map((e) => {
         const c = state.classes.find((c) => c.id === e.class_id);
-        return { id: c.id, name: c.name, subject: c.subject, venue: c.venue, enrollment_id: e.id };
+        return { id: c.id, name: c.name, subject: c.subject, venue: c.venue, enrollment_id: e.id, attendance: attendanceSummary(e.id) };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
     return { ...student, classes };
@@ -1852,12 +1864,37 @@ function renderRoster(panel, cls, classId) {
   });
 }
 
+// The flat, chronologically-sorted list of actual calendar dates this class meets,
+// across every term in its own semester -- shared by Attendance (so only a date the
+// class actually has can be marked) and anywhere else that needs the same list.
+function classLessonDateList(cls) {
+  return classLessonDates(cls).flatMap((b) => b.dates.map((d) => d.date));
+}
+
 function renderAttendance(panel, cls) {
   panel.appendChild(el('h2', {}, 'Attendance'));
 
-  const today = new Date().toISOString().slice(0, 10);
-  const dateInput = el('input', { type: 'date', value: today });
-  panel.appendChild(el('div', { class: 'row' }, [el('div', {}, [el('label', {}, 'Date'), dateInput])]));
+  const lessonDates = classLessonDateList(cls);
+  const today = todayISO();
+  let defaultDate = '';
+  if (lessonDates.length) {
+    const past = lessonDates.filter((d) => d <= today);
+    defaultDate = past.length ? past[past.length - 1] : lessonDates[0];
+  }
+
+  const dateSelect = el('select', {});
+  if (!lessonDates.length) {
+    dateSelect.appendChild(el('option', { value: '' }, 'No scheduled dates yet'));
+    dateSelect.disabled = true;
+  } else {
+    for (const d of lessonDates) dateSelect.appendChild(el('option', { value: d }, formatDateLong(d)));
+    dateSelect.value = defaultDate;
+  }
+  panel.appendChild(el('div', { class: 'row' }, [el('div', {}, [el('label', {}, 'Date'), dateSelect])]));
+  if (!lessonDates.length) {
+    panel.appendChild(el('p', { class: 'muted' }, 'Add odd/even week slots for this class under Edit class before taking attendance.'));
+    return;
+  }
 
   const tableWrap = el('div');
   panel.appendChild(tableWrap);
@@ -1870,7 +1907,7 @@ function renderAttendance(panel, cls) {
   function loadForDate() {
     clear(tableWrap);
     clear(errBox);
-    currentRoster = Store.getAttendanceForDate(cls.id, dateInput.value);
+    currentRoster = Store.getAttendanceForDate(cls.id, dateSelect.value);
     const table = el('table');
     table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Student'), el('th', {}, 'Status'), el('th', {}, 'Notes')])));
     const tbody = el('tbody');
@@ -1893,13 +1930,13 @@ function renderAttendance(panel, cls) {
     if (!currentRoster.length) tableWrap.appendChild(el('p', { class: 'muted' }, 'No students enrolled in this class yet.'));
   }
 
-  dateInput.addEventListener('change', loadForDate);
+  dateSelect.addEventListener('change', loadForDate);
   saveBtn.addEventListener('click', () => {
     clear(errBox);
     const records = currentRoster.filter((r) => r.status).map((r) => ({ enrollment_id: r.enrollment_id, status: r.status, notes: r.notes || undefined }));
     if (!records.length) { showError(errBox, new Error('Mark at least one status before saving.')); return; }
     try {
-      Store.saveAttendance(cls.id, dateInput.value, records);
+      Store.saveAttendance(cls.id, dateSelect.value, records);
       loadForDate();
       errBox.appendChild(el('div', { class: 'notice' }, 'Saved.'));
     } catch (err) { showError(errBox, err); }
@@ -2756,12 +2793,14 @@ function renderStudentView(panel, id) {
     panel.appendChild(el('p', { class: 'muted' }, 'Not enrolled in any classes yet.'));
   } else {
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Attendance'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
       remove.addEventListener('click', () => { Store.unenroll(c.enrollment_id); renderStudentView(panel, id); });
-      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, remove)]));
+      const att = c.attendance;
+      const attText = att.total ? `${Math.round(att.rate * 100)}% (${att.present + att.tardy}/${att.total})` : 'No record yet';
+      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, attText), el('td', {}, remove)]));
     }
     table.appendChild(tbody);
     panel.appendChild(table);

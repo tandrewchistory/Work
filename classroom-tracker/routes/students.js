@@ -68,6 +68,18 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
     WHERE e.student_id = ?
     ORDER BY c.name COLLATE NOCASE
   `).all(student.id);
+  // Present and tardy both count as having attended (tardy still means they showed
+  // up), absent and excused don't; `rate` is null while nothing's been marked yet.
+  const attendanceStmt = db.prepare('SELECT status, COUNT(*) AS n FROM attendance WHERE enrollment_id = ? GROUP BY status');
+  for (const c of classes) {
+    const counts = { present: 0, absent: 0, tardy: 0, excused: 0 };
+    let total = 0;
+    for (const row of attendanceStmt.all(c.enrollment_id)) {
+      counts[row.status] = row.n;
+      total += row.n;
+    }
+    c.attendance = { ...counts, total, rate: total ? (counts.present + counts.tardy) / total : null };
+  }
   res.json({ ...student, classes });
 }));
 

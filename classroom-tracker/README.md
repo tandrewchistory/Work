@@ -79,7 +79,14 @@ Optional environment variables:
   their profile.
 - **enrollments** — join table linking a student to a class (a student can be
   enrolled in multiple classes)
-- **attendance** — one record per enrollment per date (present/absent/tardy/excused)
+- **attendance** — one record per enrollment per date (present/absent/tardy/excused).
+  A class's Attendance tab only offers the dates it's actually scheduled to meet
+  (resolved the same way as its "Lesson Dates" tab, restricted to its own
+  semester) rather than any arbitrary date, so attendance can't be logged for a
+  day the class doesn't run. A student's own page shows their attendance rate
+  per class — present and tardy both count as having attended, absent and
+  excused don't — as a percentage plus the raw count (e.g. "92% (11/12)"), or
+  "No record yet" before any attendance has been taken.
 - **assignments** — belongs to a class
 - **grades** — one score per assignment per enrollment
 - **lessons** — a lesson plan belonging to a class: `date` (optional),
