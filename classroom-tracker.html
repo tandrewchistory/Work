@@ -92,13 +92,13 @@ td.form-class { color: var(--muted); font-size: 13px; }
 
 .schedule-title-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .schedule-title-row h2 { margin: 0; }
+.schedule-title-sep { color: var(--muted); font-size: 17px; }
 
-.day-status { display: inline-block; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; margin: 2px 0 16px; }
-.day-status-inline { margin: 0; }
-.day-status-school { background: #eef1fd; color: var(--accent); }
-.day-status-holiday { background: #fdf2e0; color: var(--tardy); }
-.day-status-vacation { background: #eceef0; color: var(--excused); }
-.day-status-weekend, .day-status-none { background: transparent; color: var(--muted); padding-left: 0; }
+.day-status { font-size: 17px; font-weight: bold; margin: 0; }
+.day-status-school { color: var(--accent); }
+.day-status-holiday { color: var(--tardy); }
+.day-status-vacation { color: var(--excused); }
+.day-status-weekend, .day-status-none { color: var(--muted); }
 
 .session-list { display: flex; flex-direction: column; gap: 10px; }
 .session-card { display: flex; gap: 16px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
@@ -128,8 +128,11 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .tt-tint-vacation { background: #eceef0; }
 .tt-tint-weekend, .tt-tint-none { background: var(--bg); }
 
-.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.month-grid { display: grid; grid-template-columns: 42px repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .month-grid-label { background: var(--panel); padding: 8px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); text-align: center; font-weight: 600; }
+.month-grid-week-label { color: var(--muted); opacity: 0.6; }
+.month-grid-week { background: var(--panel); display: flex; align-items: center; justify-content: center; font-size: 10.5px; color: var(--muted); cursor: pointer; }
+.month-grid-week:hover { color: var(--accent); }
 .month-cell { background: var(--panel); min-height: 68px; padding: 6px 7px; cursor: pointer; }
 .month-cell:hover { background: #eef1fd; }
 .month-cell-date { font-size: 12px; color: var(--text); }
@@ -149,6 +152,8 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .holiday-pill { font-size: 11px; background: #fdf2e0; color: var(--tardy); padding: 2px 8px; border-radius: 999px; }
 
 @media (max-width: 700px) {
+  .month-grid { grid-template-columns: 28px repeat(7, minmax(0, 1fr)); }
+  .month-grid-week { font-size: 9px; }
   .month-cell { min-height: 54px; padding: 4px 5px; }
   .month-cell-date { font-size: 11px; }
   .month-cell-count, .month-cell-note { font-size: 9px; }
@@ -373,6 +378,9 @@ function weekdayCode(iso) {
 }
 function mondayOfWeek(iso) {
   return addDaysISO(iso, -WEEKDAY_CODES.indexOf(weekdayCode(iso)));
+}
+function sundayOfWeek(iso) {
+  return addDaysISO(iso, -((WEEKDAY_CODES.indexOf(weekdayCode(iso)) + 1) % 7));
 }
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
@@ -1956,6 +1964,16 @@ function dayStatusLabel(info) {
   return { text: `${info.term.name} · Week ${info.weekIndex + 1} (${info.parity})`, kind: 'school' };
 }
 
+// Same as dayStatusLabel, but for a context (the Week view) that already states the
+// week number in its own heading -- a school day here only needs the parity.
+function weekDayStatusLabel(info) {
+  if (info.isWeekend) return { text: info.dow === 'Sat' ? 'Saturday' : 'Sunday', kind: 'weekend' };
+  if (info.vacation) return { text: info.vacation.name, kind: 'vacation' };
+  if (info.holiday) return { text: info.holiday.name, kind: 'holiday' };
+  if (!info.term) return { text: 'Outside school year', kind: 'none' };
+  return { text: info.parity, kind: 'school' };
+}
+
 function buildNavRow(onPrev, onNext, onToday, extra) {
   const prevBtn = el('button', { class: 'secondary', type: 'button' }, '← Prev');
   const todayBtn = el('button', { class: 'secondary', type: 'button' }, 'Today');
@@ -2018,7 +2036,8 @@ function renderScheduleDay(panel, iso) {
 
   panel.appendChild(el('div', { class: 'schedule-title-row' }, [
     el('h2', {}, formatDateLong(iso)),
-    el('div', { class: `day-status day-status-${status.kind} day-status-inline` }, status.text),
+    el('span', { class: 'schedule-title-sep' }, '·'),
+    el('div', { class: `day-status day-status-${status.kind}` }, status.text),
   ]));
   panel.append(navRow);
 
@@ -2062,7 +2081,7 @@ function renderScheduleWeek(panel, iso) {
 
   for (const d of days) {
     const { info, sessions } = getSessionsForDate(d);
-    const status = dayStatusLabel(info);
+    const status = weekDayStatusLabel(info);
     const tint = `tt-tint-${status.kind}`;
 
     const dayCell = el('div', { class: `week-tt-day ${tint}` });
@@ -2098,14 +2117,16 @@ function renderScheduleWeek(panel, iso) {
   panel.appendChild(grid);
 }
 
+const MONTH_WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 function renderScheduleMonth(panel, yyyymm) {
   const firstOfMonth = `${yyyymm}-01`;
   const [y, m] = yyyymm.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lastOfMonth = `${yyyymm}-${String(daysInMonth).padStart(2, '0')}`;
-  const startGrid = mondayOfWeek(firstOfMonth);
+  const startGrid = sundayOfWeek(firstOfMonth);
   let endGrid = lastOfMonth;
-  while (weekdayCode(endGrid) !== 'Sun') endGrid = addDaysISO(endGrid, 1);
+  while (weekdayCode(endGrid) !== 'Sat') endGrid = addDaysISO(endGrid, 1);
 
   const navRow = buildNavRow(
     () => { location.hash = `#/schedule/month/${addMonthsISO(yyyymm, -1)}`; },
@@ -2117,23 +2138,33 @@ function renderScheduleMonth(panel, yyyymm) {
   panel.append(navRow);
 
   const grid = el('div', { class: 'month-grid' });
-  for (const code of WEEKDAY_CODES) grid.appendChild(el('div', { class: 'month-grid-label' }, code));
+  grid.appendChild(el('div', { class: 'month-grid-label month-grid-week-label' }, 'Wk'));
+  for (const code of MONTH_WEEKDAY_LABELS) grid.appendChild(el('div', { class: 'month-grid-label' }, code));
 
   let cursor = startGrid;
   while (cursor <= endGrid) {
-    const inMonth = cursor.slice(0, 7) === yyyymm;
-    const { info, sessions } = getSessionsForDate(cursor);
-    const status = dayStatusLabel(info);
-    const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
-    cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
-    if (sessions.length) {
-      cell.appendChild(el('div', { class: 'month-cell-count' }, `${sessions.length} class${sessions.length === 1 ? '' : 'es'}`));
-    } else if (status.kind === 'holiday' || status.kind === 'vacation') {
-      cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));
+    // cursor is always a Sunday here; the school week it opens starts the next day.
+    const rowMonday = addDaysISO(cursor, 1);
+    const rowInfo = getDayInfo(rowMonday);
+    const weekCell = el('div', { class: 'month-grid-week' }, rowInfo.term ? `Wk ${rowInfo.weekIndex + 1}` : '');
+    weekCell.addEventListener('click', () => { location.hash = `#/schedule/week/${rowMonday}`; });
+    grid.appendChild(weekCell);
+
+    for (let i = 0; i < 7; i++) {
+      const inMonth = cursor.slice(0, 7) === yyyymm;
+      const { info, sessions } = getSessionsForDate(cursor);
+      const status = dayStatusLabel(info);
+      const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
+      cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
+      if (sessions.length) {
+        cell.appendChild(el('div', { class: 'month-cell-count' }, `${sessions.length} class${sessions.length === 1 ? '' : 'es'}`));
+      } else if (status.kind === 'holiday' || status.kind === 'vacation') {
+        cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));
+      }
+      cell.addEventListener('click', () => { location.hash = `#/schedule/day/${cursor}`; });
+      grid.appendChild(cell);
+      cursor = addDaysISO(cursor, 1);
     }
-    cell.addEventListener('click', () => { location.hash = `#/schedule/day/${cursor}`; });
-    grid.appendChild(cell);
-    cursor = addDaysISO(cursor, 1);
   }
   panel.appendChild(grid);
 }

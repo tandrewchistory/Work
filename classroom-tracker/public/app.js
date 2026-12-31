@@ -108,6 +108,9 @@ function weekdayCode(iso) {
 function mondayOfWeek(iso) {
   return addDaysISO(iso, -WEEKDAY_CODES.indexOf(weekdayCode(iso)));
 }
+function sundayOfWeek(iso) {
+  return addDaysISO(iso, -((WEEKDAY_CODES.indexOf(weekdayCode(iso)) + 1) % 7));
+}
 function todayISO() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -1013,6 +1016,16 @@ function dayStatusLabel(info) {
   return { text: `${info.term.name} · Week ${info.weekIndex + 1} (${info.parity})`, kind: 'school' };
 }
 
+// Same as dayStatusLabel, but for a context (the Week view) that already states the
+// week number in its own heading -- a school day here only needs the parity.
+function weekDayStatusLabel(info) {
+  if (info.isWeekend) return { text: info.dow === 'Sat' ? 'Saturday' : 'Sunday', kind: 'weekend' };
+  if (info.vacation) return { text: info.vacation.name, kind: 'vacation' };
+  if (info.holiday) return { text: info.holiday.name, kind: 'holiday' };
+  if (!info.term) return { text: 'Outside school year', kind: 'none' };
+  return { text: info.parity, kind: 'school' };
+}
+
 function buildNavRow(onPrev, onNext, onToday, extra) {
   const prevBtn = el('button', { class: 'secondary', type: 'button' }, '← Prev');
   const todayBtn = el('button', { class: 'secondary', type: 'button' }, 'Today');
@@ -1087,7 +1100,8 @@ function renderScheduleDay(panel, iso, classes, lessons) {
 
   panel.appendChild(el('div', { class: 'schedule-title-row' }, [
     el('h2', {}, formatDateLong(iso)),
-    el('div', { class: `day-status day-status-${status.kind} day-status-inline` }, status.text),
+    el('span', { class: 'schedule-title-sep' }, '·'),
+    el('div', { class: `day-status day-status-${status.kind}` }, status.text),
   ]));
   panel.append(navRow);
 
@@ -1131,7 +1145,7 @@ function renderScheduleWeek(panel, iso, classes, lessons) {
 
   for (const d of days) {
     const { info, sessions } = getSessionsForDate(d, classes, lessons);
-    const status = dayStatusLabel(info);
+    const status = weekDayStatusLabel(info);
     const tint = `tt-tint-${status.kind}`;
 
     const dayCell = el('div', { class: `week-tt-day ${tint}` });
@@ -1167,14 +1181,16 @@ function renderScheduleWeek(panel, iso, classes, lessons) {
   panel.appendChild(grid);
 }
 
+const MONTH_WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 function renderScheduleMonth(panel, yyyymm, classes, lessons) {
   const firstOfMonth = `${yyyymm}-01`;
   const [y, m] = yyyymm.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lastOfMonth = `${yyyymm}-${String(daysInMonth).padStart(2, '0')}`;
-  const startGrid = mondayOfWeek(firstOfMonth);
+  const startGrid = sundayOfWeek(firstOfMonth);
   let endGrid = lastOfMonth;
-  while (weekdayCode(endGrid) !== 'Sun') endGrid = addDaysISO(endGrid, 1);
+  while (weekdayCode(endGrid) !== 'Sat') endGrid = addDaysISO(endGrid, 1);
 
   const navRow = buildNavRow(
     () => { location.hash = `#/schedule/month/${addMonthsISO(yyyymm, -1)}`; },
@@ -1186,23 +1202,33 @@ function renderScheduleMonth(panel, yyyymm, classes, lessons) {
   panel.append(navRow);
 
   const grid = el('div', { class: 'month-grid' });
-  for (const code of WEEKDAY_CODES) grid.appendChild(el('div', { class: 'month-grid-label' }, code));
+  grid.appendChild(el('div', { class: 'month-grid-label month-grid-week-label' }, 'Wk'));
+  for (const code of MONTH_WEEKDAY_LABELS) grid.appendChild(el('div', { class: 'month-grid-label' }, code));
 
   let cursor = startGrid;
   while (cursor <= endGrid) {
-    const inMonth = cursor.slice(0, 7) === yyyymm;
-    const { info, sessions } = getSessionsForDate(cursor, classes, lessons);
-    const status = dayStatusLabel(info);
-    const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
-    cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
-    if (sessions.length) {
-      cell.appendChild(el('div', { class: 'month-cell-count' }, `${sessions.length} class${sessions.length === 1 ? '' : 'es'}`));
-    } else if (status.kind === 'holiday' || status.kind === 'vacation') {
-      cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));
+    // cursor is always a Sunday here; the school week it opens starts the next day.
+    const rowMonday = addDaysISO(cursor, 1);
+    const rowInfo = getDayInfo(rowMonday);
+    const weekCell = el('div', { class: 'month-grid-week' }, rowInfo.term ? `Wk ${rowInfo.weekIndex + 1}` : '');
+    weekCell.addEventListener('click', () => { location.hash = `#/schedule/week/${rowMonday}`; });
+    grid.appendChild(weekCell);
+
+    for (let i = 0; i < 7; i++) {
+      const inMonth = cursor.slice(0, 7) === yyyymm;
+      const { info, sessions } = getSessionsForDate(cursor, classes, lessons);
+      const status = dayStatusLabel(info);
+      const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
+      cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
+      if (sessions.length) {
+        cell.appendChild(el('div', { class: 'month-cell-count' }, `${sessions.length} class${sessions.length === 1 ? '' : 'es'}`));
+      } else if (status.kind === 'holiday' || status.kind === 'vacation') {
+        cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));
+      }
+      cell.addEventListener('click', () => { location.hash = `#/schedule/day/${cursor}`; });
+      grid.appendChild(cell);
+      cursor = addDaysISO(cursor, 1);
     }
-    cell.addEventListener('click', () => { location.hash = `#/schedule/day/${cursor}`; });
-    grid.appendChild(cell);
-    cursor = addDaysISO(cursor, 1);
   }
   panel.appendChild(grid);
 }
