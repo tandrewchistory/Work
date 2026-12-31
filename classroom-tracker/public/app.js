@@ -161,6 +161,9 @@ function formatDateShort(iso) {
   const d = new Date(`${iso}T00:00:00Z`);
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
+function formatDateDDMM(iso) {
+  return `${iso.slice(8, 10)}-${iso.slice(5, 7)}`;
+}
 
 // The term calendar's own default landing date: "today" if it falls inside the loaded
 // calendar year, otherwise Term 1's first day — "today" is almost always outside the
@@ -1449,7 +1452,7 @@ function renderScheduleTerm(panel) {
       const holidaysInTerm = SCHOOL_HOLIDAYS_2027.filter((h) => h.date >= block.start && h.date <= block.end);
       if (holidaysInTerm.length) {
         card.appendChild(el('div', { class: 'term-card-holidays' },
-          holidaysInTerm.map((h) => el('span', { class: 'holiday-pill' }, `${h.date.slice(5)} ${h.name}`))
+          holidaysInTerm.map((h) => el('span', { class: 'holiday-pill' }, `${formatDateDDMM(h.date)} ${h.name}`))
         ));
       }
       const viewBtn = el('button', { class: 'secondary' }, 'View Week 1');
@@ -1819,7 +1822,7 @@ async function renderStudentDetail(id) {
   renderStudentView(panel, id, student);
 }
 
-function renderStudentView(panel, id, student) {
+async function renderStudentView(panel, id, student) {
   clear(panel);
 
   const editBtn = el('button', { class: 'secondary' }, 'Edit');
@@ -1851,6 +1854,36 @@ function renderStudentView(panel, id, student) {
     table.appendChild(tbody);
     panel.appendChild(table);
   }
+
+  panel.appendChild(el('h3', {}, 'Enroll in a class'));
+  const enrollRow = el('div', { class: 'row' });
+  const classSelect = el('select');
+  classSelect.appendChild(el('option', { value: '' }, 'Loading classes…'));
+  const enrollBtn = el('button', {}, 'Enroll');
+  const enrollErr = el('div', {});
+  enrollRow.append(el('div', {}, [el('label', {}, 'Class'), classSelect]), enrollBtn);
+  panel.append(enrollRow, enrollErr);
+
+  try {
+    const allClasses = await api('/api/classes');
+    const enrolledClassIds = new Set(student.classes.map((c) => c.id));
+    const availableClasses = allClasses.filter((c) => !enrolledClassIds.has(c.id));
+    clear(classSelect);
+    if (!availableClasses.length) {
+      classSelect.appendChild(el('option', { value: '' }, 'No available classes'));
+    } else {
+      for (const c of availableClasses) classSelect.appendChild(el('option', { value: String(c.id) }, c.name));
+    }
+  } catch (err) { showError(enrollErr, err); }
+
+  enrollBtn.addEventListener('click', async () => {
+    clear(enrollErr);
+    if (!classSelect.value) return;
+    try {
+      await api(`/api/classes/${classSelect.value}/enrollments`, { method: 'POST', body: { student_id: id } });
+      renderStudentDetail(id);
+    } catch (err) { showError(enrollErr, err); }
+  });
 }
 
 function renderStudentEdit(panel, id, student) {

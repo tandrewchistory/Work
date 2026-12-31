@@ -74,6 +74,9 @@ Optional environment variables:
   students who already exist elsewhere; "Add a new student" creates the
   student record itself and enrolls them in this class in one step, so a
   brand-new student never requires a trip to the Students page first.
+  Enrollment also works the other way around: a student's own page has an
+  "Enroll in a class" picker, for adding them to a class without leaving
+  their profile.
 - **enrollments** — join table linking a student to a class (a student can be
   enrolled in multiple classes)
 - **attendance** — one record per enrollment per date (present/absent/tardy/excused)
