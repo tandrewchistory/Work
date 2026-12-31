@@ -13,12 +13,66 @@
   --muted: #6b7280;
   --accent: #3b5bdb;
   --accent-hover: #2f4bb0;
+  --accent-soft: #eef1fd;
   --danger: #d64545;
+  --danger-hover: #b83a3a;
   --present: #2f9e44;
+  --present-soft: #e9f7ec;
   --absent: #d64545;
   --tardy: #e08e0b;
+  --tardy-soft: #fdf2e0;
   --excused: #6b7280;
+  --excused-soft: #eceef0;
+  --hover-bg: #f9f9fd;
+  --btn-hover-bg: #f1f2f6;
+  --pill-unset-bg: #cfd4e0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171d;
+    --panel: #1b1f27;
+    --border: #2b303a;
+    --text: #e8eaf0;
+    --muted: #97a1b8;
+    --accent: #7f9dff;
+    --accent-hover: #9db4ff;
+    --accent-soft: #232c42;
+    --danger: #e2827c;
+    --danger-hover: #ef9a93;
+    --present: #57b06e;
+    --present-soft: #16261b;
+    --absent: #e2827c;
+    --tardy: #dda352;
+    --tardy-soft: #2a2013;
+    --excused: #97a1b8;
+    --excused-soft: #232730;
+    --hover-bg: #20242d;
+    --btn-hover-bg: #262b36;
+    --pill-unset-bg: #2b303a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171d;
+  --panel: #1b1f27;
+  --border: #2b303a;
+  --text: #e8eaf0;
+  --muted: #97a1b8;
+  --accent: #7f9dff;
+  --accent-hover: #9db4ff;
+  --accent-soft: #232c42;
+  --danger: #e2827c;
+  --danger-hover: #ef9a93;
+  --present: #57b06e;
+  --present-soft: #16261b;
+  --absent: #e2827c;
+  --tardy: #dda352;
+  --tardy-soft: #2a2013;
+  --excused: #97a1b8;
+  --excused-soft: #232730;
+  --hover-bg: #20242d;
+  --btn-hover-bg: #262b36;
+  --pill-unset-bg: #2b303a;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); }
@@ -26,7 +80,7 @@ header { display: flex; align-items: center; gap: 24px; padding: 14px 24px; back
 header h1 { font-size: 18px; margin: 0; }
 nav { display: flex; gap: 4px; }
 nav a, .tab-btn { padding: 8px 14px; border-radius: 6px; text-decoration: none; color: var(--muted); font-size: 14px; cursor: pointer; border: none; background: none; }
-nav a.active, nav a:hover, .tab-btn.active, .tab-btn:hover { background: #eef1fd; color: var(--accent); }
+nav a.active, nav a:hover, .tab-btn.active, .tab-btn:hover { background: var(--accent-soft); color: var(--accent); }
 .header-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
 .header-actions button { font-size: 13px; padding: 6px 10px; }
 main { max-width: 980px; margin: 0 auto; padding: 24px; }
@@ -35,28 +89,32 @@ h2 { margin-top: 0; font-size: 17px; }
 h3 { font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
 label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-input, select, textarea { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; background: #fff; color: var(--text); }
+input, select, textarea { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; background: var(--panel); color: var(--text); }
 textarea { width: 100%; min-height: 60px; font-family: inherit; }
 button { padding: 8px 14px; border-radius: 6px; border: 1px solid transparent; background: var(--accent); color: #fff; font-size: 14px; cursor: pointer; white-space: nowrap; }
 button:hover { background: var(--accent-hover); }
-button.secondary { background: #fff; border: 1px solid var(--border); color: var(--text); }
-button.secondary:hover { background: #f1f2f6; }
+button.secondary { background: var(--panel); border: 1px solid var(--border); color: var(--text); }
+button.secondary:hover { background: var(--btn-hover-bg); }
 button.danger { background: var(--danger); }
-button.danger:hover { background: #b83a3a; }
+button.danger:hover { background: var(--danger-hover); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 th { white-space: nowrap; }
 th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
 tr.clickable { cursor: pointer; }
-tr.clickable:hover { background: #f9f9fd; }
+tr.clickable:hover { background: var(--hover-bg); }
 .status-btns { display: flex; gap: 4px; }
-.status-btns button { padding: 4px 8px; font-size: 12px; background: #fff; color: var(--text); border: 1px solid var(--border); }
+.status-btns button { padding: 4px 8px; font-size: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--border); }
 .status-btns button.selected.present { background: var(--present); color: #fff; border-color: var(--present); }
 .status-btns button.selected.absent { background: var(--absent); color: #fff; border-color: var(--absent); }
 .status-btns button.selected.tardy { background: var(--tardy); color: #fff; border-color: var(--tardy); }
 .status-btns button.selected.excused { background: var(--excused); color: #fff; border-color: var(--excused); }
 .muted { color: var(--muted); font-size: 13px; }
 .semester-hint { flex: 1 1 260px; margin: 0; align-self: center; }
+.color-picker { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; padding-top: 2px; }
+.color-swatch { width: 24px; height: 24px; border-radius: 999px; border: 2px solid transparent; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1); }
+.color-swatch-selected { border-color: var(--text); }
+.class-color-dot { display: inline-block; width: 11px; height: 11px; border-radius: 999px; flex: none; }
 .error { color: var(--danger); font-size: 13px; margin-top: 6px; }
 .notice { font-size: 13px; margin-top: 6px; color: var(--present); }
 .crumbs { font-size: 13px; margin-bottom: 12px; }
@@ -72,7 +130,7 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .slot-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; min-height: 24px; }
 .chip {
   display: inline-flex; align-items: center; gap: 6px;
-  background: #eef1fd; color: var(--accent);
+  background: var(--accent-soft); color: var(--accent);
   padding: 3px 6px 3px 10px; border-radius: 999px; font-size: 12.5px;
 }
 .chip-remove { background: none; border: none; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
@@ -103,7 +161,7 @@ td.form-class { color: var(--muted); font-size: 13px; }
 
 .session-list { display: flex; flex-direction: column; gap: 10px; }
 .session-card { display: flex; gap: 16px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
-.session-card:hover { background: #eef1fd; border-color: var(--accent); }
+.session-card:hover { background: var(--accent-soft); border-color: var(--accent); }
 .session-time { font-size: 12.5px; color: var(--muted); white-space: nowrap; padding-top: 2px; min-width: 92px; }
 .session-title { font-size: 14px; }
 .session-venue { font-size: 12.5px; margin-top: 2px; }
@@ -120,13 +178,13 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .week-tt-cell { background: var(--panel); min-height: 56px; }
 .week-tt-cell-filled { padding: 2px; }
 .week-tt-session {
-  background: #eef1fd; color: var(--accent); border-radius: 4px; padding: 5px 7px;
+  background: var(--sc-soft, var(--accent-soft)); color: var(--sc, var(--accent)); border-radius: 4px; padding: 5px 7px;
   font-size: 11px; line-height: 1.25; cursor: pointer; height: 100%;
   display: flex; align-items: center; overflow: hidden;
 }
-.week-tt-session:hover { background: var(--accent); color: #fff; }
-.tt-tint-holiday { background: #fdf2e0; }
-.tt-tint-vacation { background: #eceef0; }
+.week-tt-session:hover { background: var(--sc, var(--accent)); color: #fff; }
+.tt-tint-holiday { background: var(--tardy-soft); }
+.tt-tint-vacation { background: var(--excused-soft); }
 .tt-tint-weekend, .tt-tint-none { background: var(--bg); }
 
 .month-grid { display: grid; grid-template-columns: 42px repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
@@ -135,31 +193,33 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .month-grid-week { background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; color: var(--muted); cursor: pointer; line-height: 1.3; }
 .month-grid-week:hover { color: var(--accent); }
 .month-cell { background: var(--panel); min-height: 68px; padding: 6px 7px; cursor: pointer; }
-.month-cell:hover { background: #eef1fd; }
+.month-cell:hover { background: var(--accent-soft); }
 .month-cell-date { font-size: 12px; color: var(--text); }
 .month-cell-outside .month-cell-date { color: var(--muted); }
 .month-cell-count { font-size: 10.5px; color: var(--accent); margin-top: 4px; }
+.month-cell-dots { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.month-cell-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
 .month-cell-note { font-size: 10px; color: var(--muted); margin-top: 4px; line-height: 1.3; }
-.month-cell-holiday { background: #fdf2e0; }
-.month-cell-vacation { background: #eceef0; }
+.month-cell-holiday { background: var(--tardy-soft); }
+.month-cell-vacation { background: var(--excused-soft); }
 .month-cell-weekend { background: var(--bg); }
 
 .term-card { border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; margin-bottom: 14px; }
-.term-card-vacation { background: #eceef0; border-style: dashed; }
+.term-card-vacation { background: var(--excused-soft); border-style: dashed; }
 .term-card-header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .term-card-name { font-weight: 600; font-size: 17px; }
 .term-card-dates { font-size: 12.5px; color: var(--muted); }
 .term-card-holidays { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
-.holiday-pill { font-size: 11px; background: #fdf2e0; color: var(--tardy); padding: 2px 8px; border-radius: 999px; }
+.holiday-pill { font-size: 11px; background: var(--tardy-soft); color: var(--tardy); padding: 2px 8px; border-radius: 999px; }
 
 .lesson-date-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .lesson-date-row { display: flex; align-items: center; gap: 14px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
-.lesson-date-row:hover { background: #eef1fd; }
+.lesson-date-row:hover { background: var(--accent-soft); }
 .lesson-date-day { font-size: 13px; flex: 1; }
 .lesson-date-time { font-size: 12.5px; color: var(--muted); }
 .lesson-date-parity { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; padding: 1px 8px; border-radius: 999px; }
-.parity-odd { background: #eef1fd; color: var(--accent); }
-.parity-even { background: #eceef0; color: var(--excused); }
+.parity-odd { background: var(--accent-soft); color: var(--accent); }
+.parity-even { background: var(--excused-soft); color: var(--excused); }
 
 @media (max-width: 700px) {
   .month-grid { grid-template-columns: 28px repeat(7, minmax(0, 1fr)); }
@@ -173,7 +233,8 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .subtabs button { border-radius: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); padding: 8px 4px; white-space: nowrap; flex-shrink: 0; }
 .subtabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
 .subtabs button:hover { background: none; color: var(--accent); }
-.banner { background: #fff8e1; border: 1px solid #f0d98c; color: #6b5900; padding: 10px 14px; border-radius: 8px; font-size: 13px; margin: 16px 24px 0; }
+.banner { background: var(--tardy-soft); border: 1px solid var(--tardy); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 13px; margin: 16px 24px 0; }
+.banner strong { color: var(--tardy); }
 #file-input { display: none; }
 
 .seating-dim-input { width: 56px; }
@@ -182,14 +243,14 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .seating-pool { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 .seating-pool h3 { margin: 0 0 10px; font-size: 14px; }
 .seating-pool-list { display: flex; flex-direction: column; gap: 8px; min-height: 60px; border-radius: 6px; transition: background 0.1s; }
-.seating-pool-list.seating-dragover { background: #eef1fd; outline: 1px dashed var(--accent); }
+.seating-pool-list.seating-dragover { background: var(--accent-soft); outline: 1px dashed var(--accent); }
 .seating-chip { cursor: grab; text-align: center; }
 .seating-chip:active { cursor: grabbing; }
 
 .seating-furniture-controls { flex-wrap: wrap; margin-bottom: 14px; }
 .seating-side-toggle { display: flex; align-items: center; gap: 4px; }
 .seating-side-toggle button { padding: 4px 10px; font-size: 12.5px; }
-.seating-side-toggle button.active { background: #eef1fd; border-color: var(--accent); color: var(--accent); }
+.seating-side-toggle button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
 .seating-room { display: flex; flex-direction: column; gap: 10px; }
 .room-front { display: flex; align-items: stretch; gap: 10px; }
@@ -219,8 +280,8 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .seat-cell-editable:hover { border-color: var(--accent); }
 .seat-cell-editable .seat-label { font-size: 11px; color: var(--muted); }
 .seat-empty-label { font-size: 11px; color: var(--muted); }
-.seat.seating-dragover { background: #eef1fd; border-color: var(--accent); }
-.seat-occupied { background: #e9f7ec; border-color: var(--present); cursor: grab; }
+.seat.seating-dragover { background: var(--accent-soft); border-color: var(--accent); }
+.seat-occupied { background: var(--present-soft); border-color: var(--present); cursor: grab; }
 .seat-occupied:active { cursor: grabbing; }
 .seat-student { font-size: 12.5px; line-height: 1.25; word-break: break-word; }
 
@@ -241,6 +302,7 @@ td.form-class { color: var(--muted); font-size: 13px; }
       <a href="#/students">Students</a>
     </nav>
     <div class="header-actions">
+      <button class="secondary" id="theme-btn" type="button">Theme: Auto</button>
       <button class="secondary" id="export-btn" type="button">Export backup</button>
       <button class="secondary" id="import-btn" type="button">Import backup</button>
       <input type="file" id="file-input" accept="application/json">
@@ -254,6 +316,42 @@ td.form-class { color: var(--muted); font-size: 13px; }
 
 <script>
 'use strict';
+
+/* ============================== theme ============================== */
+// Applied immediately (before the rest of the script, let alone the first render) so
+// a stored preference never flashes the wrong theme on load. The CSS itself already
+// has both the OS-driven @media block and the explicit [data-theme] override ready;
+// this just decides which one wins by setting/clearing the attribute.
+
+const THEME_KEY = 'classroom-tracker:theme';
+const THEME_CYCLE = ['auto', 'light', 'dark'];
+
+function getStoredTheme() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return THEME_CYCLE.includes(v) ? v : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+function applyTheme(theme) {
+  if (theme === 'light' || theme === 'dark') {
+    document.documentElement.setAttribute('data-theme', theme);
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+  }
+  const btn = document.getElementById('theme-btn');
+  if (btn) btn.textContent = `Theme: ${theme[0].toUpperCase()}${theme.slice(1)}`;
+}
+function setTheme(theme) {
+  try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  applyTheme(theme);
+}
+applyTheme(getStoredTheme());
+document.getElementById('theme-btn').addEventListener('click', () => {
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(getStoredTheme()) + 1) % THEME_CYCLE.length];
+  setTheme(next);
+});
 
 /* ============================== storage layer ============================== */
 
@@ -460,7 +558,7 @@ function getSessionsForDate(iso) {
     if (termSemester(info.term) !== (cls.semester || 1)) continue;
     for (const slot of (cls[field] || [])) {
       if (slot.day === info.dow) {
-        sessions.push({ classId: cls.id, className: cls.name, subject: cls.subject, venue: cls.venue, time: slot.time, end: slot.end });
+        sessions.push({ classId: cls.id, className: cls.name, subject: cls.subject, venue: cls.venue, time: slot.time, end: slot.end, color: classColorHex(cls) });
       }
     }
   }
@@ -512,6 +610,34 @@ function classLabel(level, teachingGroup, subject) {
   return `${level} ${teachingGroup} \u2013 ${subject}`;
 }
 
+// A fixed palette rather than a free-text color picker, so every class color stays
+// legible as both a solid accent and a translucent tint, in light and dark mode alike.
+const CLASS_COLORS = [
+  { key: 'slate', name: 'Slate', hex: '#475569' },
+  { key: 'red', name: 'Red', hex: '#dc2626' },
+  { key: 'orange', name: 'Orange', hex: '#ea580c' },
+  { key: 'amber', name: 'Amber', hex: '#d97706' },
+  { key: 'green', name: 'Green', hex: '#16a34a' },
+  { key: 'teal', name: 'Teal', hex: '#0d9488' },
+  { key: 'blue', name: 'Blue', hex: '#2563eb' },
+  { key: 'indigo', name: 'Indigo', hex: '#4f46e5' },
+  { key: 'purple', name: 'Purple', hex: '#9333ea' },
+  { key: 'pink', name: 'Pink', hex: '#db2777' },
+];
+function classColorKey(cls) {
+  if (CLASS_COLORS.some((c) => c.key === cls.color)) return cls.color;
+  // Classes saved before colors existed never chose one -- spread them deterministically
+  // across the palette (by id) rather than defaulting every one to the same color.
+  return CLASS_COLORS[((cls.id || 0) - 1 + CLASS_COLORS.length * 100) % CLASS_COLORS.length].key;
+}
+function classColorHex(cls) {
+  return CLASS_COLORS.find((c) => c.key === classColorKey(cls)).hex;
+}
+function hexToRgba(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
 // Classes saved before Level/Teaching Group/Subject existed only have a free-text
 // `name` (e.g. "Sec 3 Amanah") and a free-text `subject`. Derive the new structured
 // fields from that rather than losing the class or crashing the new dropdown-based UI.
@@ -525,7 +651,8 @@ function normalizeClass(cls) {
   }
   const subject = (typeof cls.subject === 'string' && cls.subject.trim()) ? cls.subject.trim() : 'Other';
   const semester = (cls.semester === 1 || cls.semester === 2) ? cls.semester : 1;
-  return { ...cls, level, teaching_group: teachingGroup, subject, semester, name: classLabel(level, teachingGroup, subject) };
+  const color = CLASS_COLORS.some((c) => c.key === cls.color) ? cls.color : null;
+  return { ...cls, level, teaching_group: teachingGroup, subject, semester, color, name: classLabel(level, teachingGroup, subject) };
 }
 
 function loadState() {
@@ -582,6 +709,10 @@ function requiredSemester(value) {
   if (n !== 1 && n !== 2) throw new Error('Semester must be 1 or 2');
   return n;
 }
+function requiredColor(value) {
+  if (!CLASS_COLORS.some((c) => c.key === value)) throw new Error('Color must be chosen from the palette');
+  return value;
+}
 
 const Store = {
   /* ---- classes ---- */
@@ -594,11 +725,12 @@ const Store = {
         a.subject.localeCompare(b.subject)
       );
   },
-  createClass({ level, teaching_group, subject, venue, semester, odd_week_slots, even_week_slots }) {
+  createClass({ level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots }) {
     const lvl = requiredLevel(level);
     const group = required(teaching_group, 'Class/Teaching Group', 100);
     const subj = requiredSubject(subject);
     const sem = requiredSemester(semester);
+    const col = requiredColor(color);
     const cls = {
       id: nextId(state.classes),
       level: lvl,
@@ -607,6 +739,7 @@ const Store = {
       name: classLabel(lvl, group, subj),
       venue: optionalText(venue, 50),
       semester: sem,
+      color: col,
       odd_week_slots: validSlots(odd_week_slots, 'odd week slot'),
       even_week_slots: validSlots(even_week_slots, 'even week slot'),
       created_at: new Date().toISOString(),
@@ -627,13 +760,14 @@ const Store = {
       .sort((a, b) => a.full_name.localeCompare(b.full_name));
     return { ...cls, roster };
   },
-  updateClass(id, { level, teaching_group, subject, venue, semester, odd_week_slots, even_week_slots }) {
+  updateClass(id, { level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots }) {
     const cls = state.classes.find((c) => c.id === id);
     if (!cls) throw new Error('Class not found');
     const lvl = requiredLevel(level);
     const group = required(teaching_group, 'Class/Teaching Group', 100);
     const subj = requiredSubject(subject);
     const sem = requiredSemester(semester);
+    const col = requiredColor(color);
     Object.assign(cls, {
       level: lvl,
       teaching_group: group,
@@ -641,6 +775,7 @@ const Store = {
       name: classLabel(lvl, group, subj),
       venue: optionalText(venue, 50),
       semester: sem,
+      color: col,
       odd_week_slots: validSlots(odd_week_slots, 'odd week slot'),
       even_week_slots: validSlots(even_week_slots, 'even week slot'),
     });
@@ -1159,6 +1294,26 @@ function buildSemesterSelect(selected) {
   return select;
 }
 
+// A row of clickable swatches rather than a <select>, so the color itself is what's
+// picked from, not just its name.
+function buildColorPicker(selected) {
+  let current = CLASS_COLORS.some((c) => c.key === selected) ? selected : CLASS_COLORS[0].key;
+  const row = el('div', { class: 'color-picker' });
+  function renderSwatches() {
+    clear(row);
+    for (const c of CLASS_COLORS) {
+      const swatch = el('button', {
+        type: 'button', class: `color-swatch${c.key === current ? ' color-swatch-selected' : ''}`,
+        title: c.name, style: `background:${c.hex}`,
+      });
+      swatch.addEventListener('click', () => { current = c.key; renderSwatches(); });
+      row.appendChild(swatch);
+    }
+  }
+  renderSwatches();
+  return { element: row, getColor: () => current };
+}
+
 function compareClasses(a, b, sortBy) {
   const byLevel = () => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level);
   const byGroup = () => a.teaching_group.localeCompare(b.teaching_group);
@@ -1187,8 +1342,10 @@ function renderClassesList() {
   );
 
   const semesterSelect = buildSemesterSelect();
+  const colorPicker = buildColorPicker();
   const semesterRow = el('div', { class: 'row' }, [
     el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
+    el('div', {}, [el('label', {}, 'Color'), colorPicker.element]),
     el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
   ]);
 
@@ -1209,7 +1366,7 @@ function renderClassesList() {
     try {
       Store.createClass({
         level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
-        semester: semesterSelect.value,
+        semester: semesterSelect.value, color: colorPicker.getColor(),
         odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
       });
       renderClassesList();
@@ -1273,7 +1430,7 @@ function renderClassesList() {
 
     const table = el('table');
     table.appendChild(el('thead', {}, el('tr', {}, [
-      el('th', {}, 'Level'), el('th', {}, 'Class / Teaching Group'), el('th', {}, 'Subject'), el('th', {}, 'Venue'), el('th', {}, 'Sem'),
+      el('th', {}, ''), el('th', {}, 'Level'), el('th', {}, 'Class / Teaching Group'), el('th', {}, 'Subject'), el('th', {}, 'Venue'), el('th', {}, 'Sem'),
       el('th', {}, 'Odd Week Slots'), el('th', {}, 'Even Week Slots'),
       el('th', {}, 'Students'), el('th', {}, ''),
     ])));
@@ -1287,6 +1444,7 @@ function renderClassesList() {
         renderClassesList();
       });
       const tr = el('tr', { class: 'clickable' }, [
+        el('td', {}, el('span', { class: 'class-color-dot', style: `background:${classColorHex(c)}` })),
         el('td', {}, c.level), el('td', {}, c.teaching_group), el('td', {}, c.subject), el('td', {}, c.venue || ''), el('td', {}, String(c.semester || 1)),
         el('td', { class: 'form-class' }, formatSlots(c.odd_week_slots)), el('td', { class: 'form-class' }, formatSlots(c.even_week_slots)),
         el('td', {}, String(c.student_count)), el('td', {}, del),
@@ -1308,7 +1466,11 @@ function renderClassDetail(id, subtab, extra) {
   const cls = Store.getClass(id);
   if (!cls) { app.appendChild(el('div', { class: 'panel' }, [el('p', {}, 'Class not found.'), linkBack('Back to classes', '#/classes')])); return; }
 
-  app.appendChild(el('div', { class: 'crumbs' }, [linkBack('Classes', '#/classes'), ' / ', el('strong', {}, cls.name)]));
+  app.appendChild(el('div', { class: 'crumbs' }, [
+    linkBack('Classes', '#/classes'), ' / ',
+    el('span', { class: 'class-color-dot', style: `background:${classColorHex(cls)}` }),
+    ' ', el('strong', {}, cls.name),
+  ]));
 
   if (subtab === 'edit') {
     const editPanel = el('div', { class: 'panel' });
@@ -1325,7 +1487,9 @@ function renderClassDetail(id, subtab, extra) {
   ].filter(Boolean);
   const editBtn = el('button', { class: 'secondary' }, 'Edit class');
   editBtn.addEventListener('click', () => { location.hash = `#/classes/${id}/edit`; });
-  app.appendChild(el('div', { class: 'class-header-row' }, [
+  app.appendChild(el('div', {
+    class: 'class-header-row', style: `border-left: 4px solid ${classColorHex(cls)}; padding-left: 12px;`,
+  }, [
     infoItems.length ? el('div', { class: 'profile-meta' }, infoItems) : el('div', {}),
     editBtn,
   ]));
@@ -1422,8 +1586,10 @@ function renderClassEdit(panel, cls, id) {
   );
 
   const semesterSelect = buildSemesterSelect(cls.semester);
+  const colorPicker = buildColorPicker(classColorKey(cls));
   const semesterRow = el('div', { class: 'row' }, [
     el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
+    el('div', {}, [el('label', {}, 'Color'), colorPicker.element]),
     el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
   ]);
 
@@ -1447,7 +1613,7 @@ function renderClassEdit(panel, cls, id) {
     try {
       Store.updateClass(id, {
         level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
-        semester: semesterSelect.value,
+        semester: semesterSelect.value, color: colorPicker.getColor(),
         odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
       });
       location.hash = `#/classes/${id}/roster`;
@@ -2096,7 +2262,7 @@ function buildNavRow(onPrev, onNext, onToday, extra) {
 }
 
 function buildSessionCard(s) {
-  const card = el('div', { class: 'session-card' });
+  const card = el('div', { class: 'session-card', style: `border-left: 4px solid ${s.color}` });
   card.appendChild(el('div', { class: 'session-time' }, `${formatTime(s.time)}–${formatTime(s.end)}`));
   const body = el('div', { class: 'session-body' });
   body.appendChild(el('div', { class: 'session-title' }, el('strong', {}, s.className)));
@@ -2213,7 +2379,9 @@ function renderScheduleWeek(panel, iso) {
         const cell = el('div', { class: `week-tt-cell week-tt-cell-filled ${tint}` });
         cell.style.gridColumn = `span ${span}`;
         for (const s of concurrent) {
-          const block = el('div', { class: 'week-tt-session' }, s.className);
+          const block = el('div', {
+            class: 'week-tt-session', style: `--sc:${s.color}; --sc-soft:${hexToRgba(s.color, 0.18)}`,
+          }, s.className);
           block.addEventListener('click', () => { location.hash = `#/classes/${s.classId}/roster`; });
           cell.appendChild(block);
         }
@@ -2274,6 +2442,10 @@ function renderScheduleMonth(panel, yyyymm) {
       const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
       cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
       if (sessions.length) {
+        const seen = new Set();
+        const dots = sessions.filter((s) => !seen.has(s.classId) && seen.add(s.classId))
+          .map((s) => el('span', { class: 'month-cell-dot', title: s.className, style: `background:${s.color}` }));
+        cell.appendChild(el('div', { class: 'month-cell-dots' }, dots));
         cell.appendChild(el('div', { class: 'month-cell-count' }, `${sessions.length} class${sessions.length === 1 ? '' : 'es'}`));
       } else if (status.kind === 'holiday' || status.kind === 'vacation') {
         cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));

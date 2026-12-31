@@ -1,5 +1,40 @@
 'use strict';
 
+/* ============================== theme ============================== */
+// Applied immediately (before anything else) so a stored preference never flashes the
+// wrong theme on load. The CSS itself already has both the OS-driven @media block and
+// the explicit [data-theme] override ready; this just decides which one wins.
+
+const THEME_KEY = 'classroom-tracker-node:theme';
+const THEME_CYCLE = ['auto', 'light', 'dark'];
+
+function getStoredTheme() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return THEME_CYCLE.includes(v) ? v : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+function applyTheme(theme) {
+  if (theme === 'light' || theme === 'dark') {
+    document.documentElement.setAttribute('data-theme', theme);
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+  }
+  const btn = document.getElementById('theme-btn');
+  if (btn) btn.textContent = `Theme: ${theme[0].toUpperCase()}${theme.slice(1)}`;
+}
+function setTheme(theme) {
+  try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  applyTheme(theme);
+}
+applyTheme(getStoredTheme());
+document.getElementById('theme-btn').addEventListener('click', () => {
+  const next = THEME_CYCLE[(THEME_CYCLE.indexOf(getStoredTheme()) + 1) % THEME_CYCLE.length];
+  setTheme(next);
+});
+
 const app = document.getElementById('app');
 const STATUSES = ['present', 'absent', 'tardy', 'excused'];
 
@@ -147,6 +182,34 @@ function termSemester(term) {
   return idx < 0 ? null : Math.floor(idx / 2) + 1;
 }
 
+// A fixed palette rather than a free-text color picker, so every class color stays
+// legible as both a solid accent and a translucent tint, in light and dark mode alike.
+const CLASS_COLORS = [
+  { key: 'slate', name: 'Slate', hex: '#475569' },
+  { key: 'red', name: 'Red', hex: '#dc2626' },
+  { key: 'orange', name: 'Orange', hex: '#ea580c' },
+  { key: 'amber', name: 'Amber', hex: '#d97706' },
+  { key: 'green', name: 'Green', hex: '#16a34a' },
+  { key: 'teal', name: 'Teal', hex: '#0d9488' },
+  { key: 'blue', name: 'Blue', hex: '#2563eb' },
+  { key: 'indigo', name: 'Indigo', hex: '#4f46e5' },
+  { key: 'purple', name: 'Purple', hex: '#9333ea' },
+  { key: 'pink', name: 'Pink', hex: '#db2777' },
+];
+function classColorKey(cls) {
+  if (CLASS_COLORS.some((c) => c.key === cls.color)) return cls.color;
+  // Classes saved before colors existed never chose one -- spread them deterministically
+  // across the palette (by id) rather than defaulting every one to the same color.
+  return CLASS_COLORS[((cls.id || 0) - 1 + CLASS_COLORS.length * 100) % CLASS_COLORS.length].key;
+}
+function classColorHex(cls) {
+  return CLASS_COLORS.find((c) => c.key === classColorKey(cls)).hex;
+}
+function hexToRgba(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
 // Everything the schedule views need to know about one calendar date: which term (if
 // any) it falls in, which week of that term (0-indexed) and whether that week is Odd or
 // Even, whether it's a weekend/holiday/vacation day, and whether school actually runs.
@@ -181,7 +244,7 @@ function getSessionsForDate(iso, classes, lessons) {
     if (termSemester(info.term) !== (cls.semester || 1)) continue;
     for (const slot of (cls[field] || [])) {
       if (slot.day === info.dow) {
-        sessions.push({ classId: cls.id, className: cls.name, subject: cls.subject, venue: cls.venue, time: slot.time, end: slot.end });
+        sessions.push({ classId: cls.id, className: cls.name, subject: cls.subject, venue: cls.venue, time: slot.time, end: slot.end, color: classColorHex(cls) });
       }
     }
   }
@@ -304,6 +367,26 @@ function buildSemesterSelect(selected) {
   return select;
 }
 
+// A row of clickable swatches rather than a <select>, so the color itself is what's
+// picked from, not just its name.
+function buildColorPicker(selected) {
+  let current = CLASS_COLORS.some((c) => c.key === selected) ? selected : CLASS_COLORS[0].key;
+  const row = el('div', { class: 'color-picker' });
+  function renderSwatches() {
+    clear(row);
+    for (const c of CLASS_COLORS) {
+      const swatch = el('button', {
+        type: 'button', class: `color-swatch${c.key === current ? ' color-swatch-selected' : ''}`,
+        title: c.name, style: `background:${c.hex}`,
+      });
+      swatch.addEventListener('click', () => { current = c.key; renderSwatches(); });
+      row.appendChild(swatch);
+    }
+  }
+  renderSwatches();
+  return { element: row, getColor: () => current };
+}
+
 function compareClasses(a, b, sortBy) {
   const byLevel = () => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level);
   const byGroup = () => a.teaching_group.localeCompare(b.teaching_group);
@@ -332,8 +415,10 @@ async function renderClassesList() {
   );
 
   const semesterSelect = buildSemesterSelect();
+  const colorPicker = buildColorPicker();
   const semesterRow = el('div', { class: 'row' }, [
     el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
+    el('div', {}, [el('label', {}, 'Color'), colorPicker.element]),
     el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
   ]);
 
@@ -356,7 +441,7 @@ async function renderClassesList() {
         method: 'POST',
         body: {
           level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
-          semester: Number(semesterSelect.value),
+          semester: Number(semesterSelect.value), color: colorPicker.getColor(),
           odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
         },
       });
@@ -422,7 +507,7 @@ async function renderClassesList() {
 
       const table = el('table');
       table.appendChild(el('thead', {}, el('tr', {}, [
-        el('th', {}, 'Level'), el('th', {}, 'Class / Teaching Group'), el('th', {}, 'Subject'), el('th', {}, 'Venue'), el('th', {}, 'Sem'),
+        el('th', {}, ''), el('th', {}, 'Level'), el('th', {}, 'Class / Teaching Group'), el('th', {}, 'Subject'), el('th', {}, 'Venue'), el('th', {}, 'Sem'),
         el('th', {}, 'Odd Week Slots'), el('th', {}, 'Even Week Slots'),
         el('th', {}, 'Students'), el('th', {}, ''),
       ])));
@@ -436,6 +521,7 @@ async function renderClassesList() {
           renderClassesList();
         });
         const tr = el('tr', { class: 'clickable' }, [
+          el('td', {}, el('span', { class: 'class-color-dot', style: `background:${classColorHex(c)}` })),
           el('td', {}, c.level), el('td', {}, c.teaching_group), el('td', {}, c.subject), el('td', {}, c.venue || ''), el('td', {}, String(c.semester || 1)),
           el('td', { class: 'form-class' }, formatSlots(c.odd_week_slots)), el('td', { class: 'form-class' }, formatSlots(c.even_week_slots)),
           el('td', {}, String(c.student_count)), el('td', {}, del),
@@ -463,7 +549,9 @@ async function renderClassDetail(id, subtab, extra) {
   }
 
   app.appendChild(el('div', { class: 'crumbs' }, [
-    linkBack('Classes', '#/classes'), ' / ', el('strong', {}, cls.name),
+    linkBack('Classes', '#/classes'), ' / ',
+    el('span', { class: 'class-color-dot', style: `background:${classColorHex(cls)}` }),
+    ' ', el('strong', {}, cls.name),
   ]));
 
   if (subtab === 'edit') {
@@ -481,7 +569,9 @@ async function renderClassDetail(id, subtab, extra) {
   ].filter(Boolean);
   const editBtn = el('button', { class: 'secondary' }, 'Edit class');
   editBtn.addEventListener('click', () => { location.hash = `#/classes/${id}/edit`; });
-  app.appendChild(el('div', { class: 'class-header-row' }, [
+  app.appendChild(el('div', {
+    class: 'class-header-row', style: `border-left: 4px solid ${classColorHex(cls)}; padding-left: 12px;`,
+  }, [
     infoItems.length ? el('div', { class: 'profile-meta' }, infoItems) : el('div', {}),
     editBtn,
   ]));
@@ -578,8 +668,10 @@ function renderClassEdit(panel, cls, id) {
   );
 
   const semesterSelect = buildSemesterSelect(cls.semester);
+  const colorPicker = buildColorPicker(classColorKey(cls));
   const semesterRow = el('div', { class: 'row' }, [
     el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
+    el('div', {}, [el('label', {}, 'Color'), colorPicker.element]),
     el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
   ]);
 
@@ -605,7 +697,7 @@ function renderClassEdit(panel, cls, id) {
         method: 'PUT',
         body: {
           level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
-          semester: Number(semesterSelect.value),
+          semester: Number(semesterSelect.value), color: colorPicker.getColor(),
           odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
         },
       });
@@ -1128,7 +1220,7 @@ function buildNavRow(onPrev, onNext, onToday, extra) {
 }
 
 function buildSessionCard(s) {
-  const card = el('div', { class: 'session-card' });
+  const card = el('div', { class: 'session-card', style: `border-left: 4px solid ${s.color}` });
   card.appendChild(el('div', { class: 'session-time' }, `${formatTime(s.time)}–${formatTime(s.end)}`));
   const body = el('div', { class: 'session-body' });
   body.appendChild(el('div', { class: 'session-title' }, el('strong', {}, s.className)));
@@ -1257,7 +1349,9 @@ function renderScheduleWeek(panel, iso, classes, lessons) {
         const cell = el('div', { class: `week-tt-cell week-tt-cell-filled ${tint}` });
         cell.style.gridColumn = `span ${span}`;
         for (const s of concurrent) {
-          const block = el('div', { class: 'week-tt-session' }, s.className);
+          const block = el('div', {
+            class: 'week-tt-session', style: `--sc:${s.color}; --sc-soft:${hexToRgba(s.color, 0.18)}`,
+          }, s.className);
           block.addEventListener('click', () => { location.hash = `#/classes/${s.classId}/roster`; });
           cell.appendChild(block);
         }
@@ -1318,6 +1412,10 @@ function renderScheduleMonth(panel, yyyymm, classes, lessons) {
       const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
       cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
       if (sessions.length) {
+        const seen = new Set();
+        const dots = sessions.filter((s) => !seen.has(s.classId) && seen.add(s.classId))
+          .map((s) => el('span', { class: 'month-cell-dot', title: s.className, style: `background:${s.color}` }));
+        cell.appendChild(el('div', { class: 'month-cell-dots' }, dots));
         cell.appendChild(el('div', { class: 'month-cell-count' }, `${sessions.length} class${sessions.length === 1 ? '' : 'es'}`));
       } else if (status.kind === 'holiday' || status.kind === 'vacation') {
         cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));

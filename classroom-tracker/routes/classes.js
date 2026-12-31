@@ -69,6 +69,10 @@ function classLabel(level, teachingGroup, subject) {
   return `${level} ${teachingGroup} \u2013 ${subject}`;
 }
 
+// Mirrors the fixed CLASS_COLORS palette in public/app.js (key order matters there
+// for the deterministic by-id fallback, but not here -- this is just the valid set).
+const CLASS_COLOR_KEYS = ['slate', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink'];
+
 // A class's timetable only holds for one semester -- Term 1 & 2, or Term 3 & 4 -- since
 // the real timetable changes between them. A class that continues into the other
 // semester (same teaching group, new slots) is entered as a separate class record.
@@ -78,6 +82,7 @@ const classBody = [
   body('subject').isIn(SUBJECTS).withMessage('subject must be chosen from the list'),
   body('venue').optional({ values: 'falsy' }).trim().isLength({ max: 50 }),
   body('semester').isInt({ min: 1, max: 2 }).toInt().withMessage('semester must be 1 or 2'),
+  body('color').optional({ values: 'falsy' }).isIn(CLASS_COLOR_KEYS).withMessage(`color must be one of ${CLASS_COLOR_KEYS.join(', ')}`),
   ...slotField('odd_week_slots'),
   ...slotField('even_week_slots'),
 ];
@@ -163,11 +168,11 @@ router.get('/', asyncHandler(async (req, res) => {
 
 // POST /api/classes - create a class
 router.post('/', classBody, validate, asyncHandler(async (req, res) => {
-  const { level, teaching_group, subject, venue = null, semester, odd_week_slots, even_week_slots } = req.body;
+  const { level, teaching_group, subject, venue = null, semester, color = null, odd_week_slots, even_week_slots } = req.body;
   const name = classLabel(level, teaching_group, subject);
   const info = db.prepare(
-    'INSERT INTO classes (name, level, teaching_group, subject, venue, semester, odd_week_slots, even_week_slots) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-  ).run(name, level, teaching_group, subject, venue, semester, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)));
+    'INSERT INTO classes (name, level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(name, level, teaching_group, subject, venue, semester, color, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)));
   const cls = db.prepare('SELECT * FROM classes WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(parseClass(cls));
 }));
@@ -190,10 +195,10 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
 router.put('/:id', [idParam, ...classBody], validate, asyncHandler(async (req, res) => {
   const cls = getClassOr404(req.params.id, res);
   if (!cls) return;
-  const { level, teaching_group, subject, venue = null, semester, odd_week_slots, even_week_slots } = req.body;
+  const { level, teaching_group, subject, venue = null, semester, color = null, odd_week_slots, even_week_slots } = req.body;
   const name = classLabel(level, teaching_group, subject);
-  db.prepare('UPDATE classes SET name = ?, level = ?, teaching_group = ?, subject = ?, venue = ?, semester = ?, odd_week_slots = ?, even_week_slots = ? WHERE id = ?')
-    .run(name, level, teaching_group, subject, venue, semester, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)), cls.id);
+  db.prepare('UPDATE classes SET name = ?, level = ?, teaching_group = ?, subject = ?, venue = ?, semester = ?, color = ?, odd_week_slots = ?, even_week_slots = ? WHERE id = ?')
+    .run(name, level, teaching_group, subject, venue, semester, color, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)), cls.id);
   res.json(parseClass(db.prepare('SELECT * FROM classes WHERE id = ?').get(cls.id)));
 }));
 

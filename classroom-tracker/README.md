@@ -41,16 +41,24 @@ Optional environment variables:
   the other semester with different slots is entered as a separate class
   record rather than edited in place. Everything that resolves slots
   against the calendar (Schedule, and the class's own "Lesson Dates" tab)
-  only considers a class during its own semester's terms. Stored as JSON
-  in the database. Editable after creation via "Edit class" on the class
-  detail page. The Classes list can be filtered by level and subject and
-  sorted by level, subject, or teaching group. Classes created before this
-  existed (free-text `name` + `subject`, no `level`/`teaching_group`) are
-  migrated automatically on server start — `level`/`teaching_group` are
-  parsed out of the old `name` (defaulting to Sec 1 if it didn't start
-  with "Sec N"), `subject` defaults to "Other" if it was blank, `semester`
-  defaults to 1 for any class saved before it existed, and `name` is
-  recomputed into the new composed format.
+  only considers a class during its own semester's terms. Also has
+  `color`, picked from a fixed 10-color palette (a swatch picker, not a
+  free-text color field, so it always stays legible as both a solid accent
+  and a translucent tint in either theme) — shown as a dot next to the
+  class in the Classes list and its own breadcrumb/header, a left-edge
+  accent on its Schedule session cards and Week-view blocks, and a small
+  dot per class on Month-view days. A class that never had a color chosen
+  (saved before the feature existed) gets one assigned deterministically
+  by its id, rather than every such class defaulting to the same color.
+  Stored as JSON in the database. Editable after creation via "Edit class"
+  on the class detail page. The Classes list can be filtered by level and
+  subject and sorted by level, subject, or teaching group. Classes created
+  before this existed (free-text `name` + `subject`, no
+  `level`/`teaching_group`) are migrated automatically on server start —
+  `level`/`teaching_group` are parsed out of the old `name` (defaulting to
+  Sec 1 if it didn't start with "Sec N"), `subject` defaults to "Other" if
+  it was blank, `semester` defaults to 1 for any class saved before it
+  existed, and `name` is recomputed into the new composed format.
 - **students** — a student, independent of any particular class. Has a
   `full_name` (legal/registered name), `name` (preferred/called name), and
   `form_class` (homeroom/tutor group) — all required, and all editable
@@ -133,6 +141,14 @@ room from "Edit layout" mode, since real classrooms vary. These settings
 (`doors`, `teacherSide` on `seating_layout`) persist across resizing the
 grid; only a brand-new layout gets the defaults (both doors on the left,
 teacher's table on the left).
+
+## Theme
+
+The "Theme" button in the header cycles Auto → Light → Dark → Auto. Auto
+follows the OS/browser's `prefers-color-scheme`; Light and Dark are an
+explicit override. The choice is remembered per browser (`localStorage`)
+and re-applied immediately on the next visit, before anything else loads,
+so there's no flash of the wrong theme.
 
 ## Security notes
 

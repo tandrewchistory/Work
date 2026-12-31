@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS classes (
   subject          TEXT CHECK (length(subject) <= 200), -- constrained to a fixed MOE subject list at the application layer
   venue            TEXT CHECK (length(venue) <= 50),
   semester         INTEGER NOT NULL DEFAULT 1 CHECK (semester IN (1, 2)), -- the timetable below is only accurate for this semester (1 = Term 1+2, 2 = Term 3+4)
+  color            TEXT CHECK (color IS NULL OR color IN ('slate', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink')), -- NULL means "never chosen"; the app picks a deterministic fallback by id
   odd_week_slots   TEXT CHECK (length(odd_week_slots) <= 2000), -- JSON-encoded array of {day,time}
   even_week_slots  TEXT CHECK (length(even_week_slots) <= 2000), -- JSON-encoded array of {day,time}
   seating_layout      TEXT CHECK (seating_layout IS NULL OR length(seating_layout) <= 4000), -- JSON {rows,cols,blocked}
