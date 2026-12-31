@@ -40,7 +40,7 @@ Optional environment variables:
   the real timetable changes between them — a class that continues into
   the other semester with different slots is entered as a separate class
   record rather than edited in place. Everything that resolves slots
-  against the calendar (Schedule, and the class's own "Lesson Dates" tab)
+  against the calendar (Schedule, and the class's own "Lesson Plans" tab)
   only considers a class during its own semester's terms. Also has
   `color`, picked from a fixed 10-color palette (a swatch picker, not a
   free-text color field, so it always stays legible as both a solid accent
@@ -60,16 +60,21 @@ Optional environment variables:
   it was blank, `semester` defaults to 1 for any class saved before it
   existed, and `name` is recomputed into the new composed format.
 - **students** — a student, independent of any particular class. Has a
-  `full_name` (legal/registered name), `name` (preferred/called name), and
-  `form_class` (homeroom/tutor group) — all required, and all editable
-  after creation from the student's profile page. Everywhere a student's
-  name is listed (Students, a class's Roster, the student's own page), it's
-  shown as `full_name` with `name` folded in: if `name` is already a whole
-  word inside `full_name` (e.g. full name "Mohammed Ali Hassan", preferred
-  "Ali"), only that word is bolded; otherwise `name` is appended in
-  parentheses (e.g. "Tan Wei Ming (Wei)" if "Wei" isn't literally part of
-  the full name) so neither version is ever dropped. Listings are ordered
-  Name, Form Class, Email, Notes. A class's
+  `full_name` (legal/registered name), `name` (preferred/called name, may
+  be left blank), and `form_class` (homeroom/tutor group) — `full_name`
+  and `form_class` are required, `name` is optional and editable after
+  creation from the student's profile page. Everywhere a student's name is
+  listed (Students, a class's Roster, the student's own page), it's shown
+  as `full_name` with `name` folded in: if `name` is already a whole word
+  inside `full_name` (e.g. full name "Mohammed Ali Hassan", preferred
+  "Ali"), only that word is bolded; if `name` was left blank, the whole
+  `full_name` is bolded instead (there's no shorter preferred form to pick
+  out); otherwise `name` is appended in parentheses (e.g. "Tan Wei Ming
+  (Wei)" if "Wei" isn't literally part of the full name) so neither
+  version is ever dropped. A handful of spots that need a single plain
+  label rather than that bolded mix (seating chips, enrollment dropdown
+  options) use `name`, falling back to `full_name` when blank. Listings
+  are ordered Name, Form Class, Email, Notes. A class's
   Roster tab has two ways to add someone: "Enroll a student" picks from
   students who already exist elsewhere; "Add a new student" creates the
   student record itself and enrolls them in this class in one step, so a
@@ -81,7 +86,7 @@ Optional environment variables:
   enrolled in multiple classes)
 - **attendance** — one record per enrollment per date (present/absent/tardy/excused).
   A class's Attendance tab only offers the dates it's actually scheduled to meet
-  (resolved the same way as its "Lesson Dates" tab, restricted to its own
+  (resolved the same way as its "Lesson Plans" tab, restricted to its own
   semester) rather than any arbitrary date, so attendance can't be logged for a
   day the class doesn't run. A student's own page shows their attendance rate
   per class — present and tardy both count as having attended, absent and
@@ -90,13 +95,18 @@ Optional environment variables:
 - **assignments** — belongs to a class
 - **grades** — one score per assignment per enrollment
 - **lessons** — a lesson plan belonging to a class: `date` (optional),
-  `topic` (required), `objectives`, `resources`, and `notes`. Shown and
-  edited on the class's "Lesson Plans" tab, sorted by date. Distinct from
-  the class's "Lesson Dates" tab, which isn't a saved record at all — it
-  resolves the class's odd/even-week slots against the real term calendar
-  and lists every actual calendar date the class meets, grouped by term
-  (only the term(s) in the class's own semester), with a click-through to
-  that date's Schedule Day view
+  `topic` (required), `objectives`, `resources`, and `notes`. The class's
+  "Lesson Plans" tab is a single table resolving the class's odd/even-week
+  slots against the real term calendar (the same resolution the Attendance
+  tab uses), grouped into a collapsible section per term (the term
+  containing today is open by default; only the term(s) in the class's own
+  semester are shown) — one row per actual scheduled date, pre-filled from
+  any lesson record already saved for that date, with inline Add/Edit/Delete
+  that edits the row in place. Any lesson record whose date doesn't match a
+  scheduled date (logged before a semester/slot change, or never given a
+  date) is kept visible rather than hidden, in a trailing always-open
+  "Other" section. A "Add a lesson for another date" form at the bottom
+  covers anything off-schedule.
 
 ## Schedule
 
@@ -110,13 +120,17 @@ Day view shows the date and its term/week status on the same line, styled
 the same as the date itself. Week view is a horizontal timetable —
 Monday's row on top, Friday's on the bottom, columns are the 35-minute
 periods from 7:30am to 3:40pm, and a session's block spans however many
-columns its slot covers — with a heading like "Term 1 Week 1 (4 Jan to 8
-Jan)" rather than a bare date; since that heading already states the term,
-week and date range, a plain school day's own per-day label in that view
-is left blank (holidays, vacations and weekends still show their own
-label there). Month view runs Sunday to Saturday (not Monday-first) with
-a "Wk" column on the left showing each row's term number and week number
-(e.g. "T1" / "Wk 1") — click it to open that week in Week view.
+columns its slot covers, wrapping onto additional lines (rather than being
+clipped) if the class name and venue note don't fit on one — with a
+heading like "Term 1 Week 1 (4 Jan to 8 Jan)" rather than a bare date;
+since that heading already states the term, week and date range, a plain
+school day's own per-day label in that view is left blank (holidays,
+vacations and weekends still show their own label there). Month view runs
+Sunday to Saturday (not Monday-first) with a "Wk" column on the left
+showing each row's term number and week number (e.g. "T1" / "Wk 1") —
+click it to open that week in Week view. Each day cell lists its actual
+sessions (time and class name, one line per session) rather than just a
+dot and a bare count.
 
 The term calendar (`TERMS_2027`, `VACATIONS_2027`, `SCHOOL_HOLIDAYS_2027`
 in `public/app.js`) is the 2027 Secondary School calendar from MOE's

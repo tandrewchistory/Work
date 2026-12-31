@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS classes (
 CREATE TABLE IF NOT EXISTS students (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   full_name   TEXT NOT NULL CHECK (length(trim(full_name)) > 0 AND length(full_name) <= 200),
-  name        TEXT NOT NULL CHECK (length(trim(name)) > 0 AND length(name) <= 100),
+  name        TEXT NOT NULL CHECK (length(name) <= 100), -- preferred name; '' when left blank (then the full name is used/bolded in full)
   form_class  TEXT NOT NULL CHECK (length(trim(form_class)) > 0 AND length(form_class) <= 50),
   email       TEXT UNIQUE CHECK (email IS NULL OR length(email) <= 254),
   notes       TEXT CHECK (notes IS NULL OR length(notes) <= 2000),

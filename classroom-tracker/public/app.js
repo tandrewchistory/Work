@@ -579,8 +579,11 @@ async function renderClassDetail(id, subtab, extra) {
     editBtn,
   ]));
 
+  // "dates" was a separate tab before Lesson Plans absorbed it; keep old links working.
+  if (subtab === 'dates') { location.hash = `#/classes/${id}/lessons`; return; }
+
   const subtabs = el('div', { class: 'subtabs' });
-  for (const [key, label] of [['roster', 'Roster'], ['attendance', 'Attendance'], ['gradebook', 'Gradebook'], ['lessons', 'Lesson Plans'], ['dates', 'Lesson Dates'], ['seating', 'Seating']]) {
+  for (const [key, label] of [['roster', 'Roster'], ['attendance', 'Attendance'], ['gradebook', 'Gradebook'], ['lessons', 'Lesson Plans'], ['seating', 'Seating']]) {
     const btn = el('button', { class: key === subtab ? 'active' : '' }, label);
     btn.addEventListener('click', () => { location.hash = `#/classes/${id}/${key}`; });
     subtabs.appendChild(btn);
@@ -593,7 +596,6 @@ async function renderClassDetail(id, subtab, extra) {
   if (subtab === 'attendance') return renderAttendance(panel, cls);
   if (subtab === 'gradebook') return renderGradebook(panel, cls, id);
   if (subtab === 'lessons') return renderLessons(panel, cls, id);
-  if (subtab === 'dates') return renderClassDates(panel, cls);
   if (subtab === 'seating') return renderSeating(panel, cls, id, extra === 'edit');
   return renderRoster(panel, cls, id);
 }
@@ -622,37 +624,6 @@ function classLessonDates(cls) {
   });
 }
 
-function renderClassDates(panel, cls) {
-  panel.appendChild(el('h2', {}, 'Lesson Dates'));
-  const blocks = classLessonDates(cls);
-  const total = blocks.reduce((sum, b) => sum + b.dates.length, 0);
-  if (!total) {
-    panel.appendChild(el('p', { class: 'muted' }, 'No lesson dates yet — add odd/even week slots for this class under Edit class.'));
-  }
-  for (const { term, dates } of blocks) {
-    const card = el('div', { class: 'term-card' });
-    card.appendChild(el('div', { class: 'term-card-header' }, [
-      el('div', { class: 'term-card-name' }, term.name),
-      el('span', { class: 'term-card-dates' }, `${formatDateLong(term.start)} – ${formatDateLong(term.end)}`),
-    ]));
-    if (!dates.length) {
-      card.appendChild(el('p', { class: 'muted' }, 'No sessions fall in this term.'));
-    } else {
-      const list = el('div', { class: 'lesson-date-list' });
-      for (const d of dates) {
-        const row = el('div', { class: 'lesson-date-row' }, [
-          el('span', { class: 'lesson-date-day' }, formatDateLong(d.date)),
-          el('span', { class: 'lesson-date-time' }, `${formatTime(d.time)}–${formatTime(d.end)}`),
-          el('span', { class: `lesson-date-parity parity-${d.parity.toLowerCase()}` }, d.parity),
-        ]);
-        row.addEventListener('click', () => { location.hash = `#/schedule/day/${d.date}`; });
-        list.appendChild(row);
-      }
-      card.appendChild(list);
-    }
-    panel.appendChild(card);
-  }
-}
 
 function renderClassEdit(panel, cls, id) {
   panel.appendChild(el('h2', {}, `Edit ${cls.name}`));
@@ -724,7 +695,7 @@ function formatStudentNameNodes(student) {
   const full = student.full_name;
   const pref = (student.name || '').trim();
   if (!full) return [pref];
-  if (!pref) return [full];
+  if (!pref) return [el('strong', {}, full)];
   const escaped = pref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = new RegExp(`\\b${escaped}\\b`, 'i').exec(full);
   if (match) {
@@ -734,6 +705,13 @@ function formatStudentNameNodes(student) {
     return [before, el('strong', {}, matched), after].filter((part) => part !== '');
   }
   return [`${full} (${pref})`];
+}
+// For spots that need a single plain-text label (a seating chip, a dropdown option)
+// rather than the bolded/annotated nodes above -- falls back to the full name when
+// no preferred name was given.
+function studentShortLabel(student) {
+  const pref = (student.name || '').trim();
+  return pref || student.full_name;
 }
 function studentLink(label, studentId) {
   const a = el('a', { class: 'student-link' }, label);
@@ -846,7 +824,8 @@ async function renderRoster(panel, cls, classId) {
       select.appendChild(el('option', { value: '' }, 'No available students'));
     } else {
       for (const s of available) {
-        select.appendChild(el('option', { value: String(s.id) }, `${s.name} — ${s.full_name} (${s.form_class})`));
+        const label = (s.name || '').trim() ? `${s.name} — ${s.full_name} (${s.form_class})` : `${s.full_name} (${s.form_class})`;
+        select.appendChild(el('option', { value: String(s.id) }, label));
       }
     }
   } catch (err) { showError(enrollErr, err); }
@@ -863,7 +842,7 @@ async function renderRoster(panel, cls, classId) {
   panel.appendChild(el('h3', {}, 'Add a new student'));
   const newForm = el('form', { class: 'row' });
   const fullName = el('input', { placeholder: 'Full name', required: 'true', maxlength: '200' });
-  const newName = el('input', { placeholder: 'Name (preferred)', required: 'true', maxlength: '100' });
+  const newName = el('input', { placeholder: 'Name (preferred, optional)', maxlength: '100' });
   const newFormClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
   const newEmail = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
   const newSubmit = el('button', { type: 'submit' }, 'Add & enroll');
@@ -1076,103 +1055,143 @@ async function renderGradebook(panel, cls, classId) {
 }
 
 /* ---------- Lesson plans ---------- */
+// Lesson Plans is a table of this class's actual scheduled dates (same resolution as
+// Attendance), grouped into a collapsible section per term, with Topic/Objectives/
+// Resources/Notes columns pulled from any lesson record already saved for that date.
+// Entries whose date doesn't match the schedule (logged before a semester/slot change,
+// or never given a date) land in a trailing "Other" section instead of being hidden.
 async function renderLessons(panel, cls, classId) {
   panel.appendChild(el('h2', {}, 'Lesson Plans'));
 
-  const listWrap = el('div');
-  panel.appendChild(listWrap);
+  let lessons;
   try {
-    const lessons = await api(`/api/classes/${classId}/lessons`);
-    if (!lessons.length) {
-      listWrap.appendChild(el('p', { class: 'muted' }, 'No lesson plans yet. Add one below.'));
-    } else {
-      for (const lesson of lessons) {
-        listWrap.appendChild(buildLessonCard(lesson, () => renderClassDetail(classId, 'lessons')));
-      }
-    }
+    lessons = await api(`/api/classes/${classId}/lessons`);
   } catch (err) {
-    listWrap.appendChild(showErrorInline(err));
+    panel.appendChild(showErrorInline(err));
+    return;
   }
-
-  panel.appendChild(el('h3', {}, 'New lesson'));
+  const lessonsByDate = new Map();
+  for (const l of lessons) if (l.date && !lessonsByDate.has(l.date)) lessonsByDate.set(l.date, l);
+  const blocks = classLessonDates(cls).filter((b) => b.dates.length);
+  const scheduledDates = new Set(blocks.flatMap((b) => b.dates.map((d) => d.date)));
+  if (!blocks.length) {
+    panel.appendChild(el('p', { class: 'muted' }, 'No scheduled lesson dates yet — add odd/even week slots for this class under Edit class.'));
+  }
+  const anchor = defaultScheduleDate();
+  let openTermName = (TERMS_2027.find((t) => anchor >= t.start && anchor <= t.end) || {}).name;
+  if (!blocks.some((b) => b.term.name === openTermName)) openTermName = blocks.length ? blocks[0].term.name : null;
+  function lessonTableHead() {
+    return el('thead', {}, el('tr', {}, [
+      el('th', {}, 'Date'), el('th', {}, 'Topic'), el('th', {}, 'Objectives'), el('th', {}, 'Resources'), el('th', {}, 'Notes'), el('th', {}, ''),
+    ]));
+  }
+  for (const { term, dates } of blocks) {
+    const details = el('details', { class: 'lesson-term' });
+    if (term.name === openTermName) details.setAttribute('open', '');
+    details.appendChild(el('summary', {}, [
+      el('span', { class: 'lesson-term-name' }, term.name),
+      el('span', { class: 'lesson-term-dates' }, `${formatDateLong(term.start)} – ${formatDateLong(term.end)}`),
+      el('span', { class: 'lesson-term-count' }, `${dates.length} session${dates.length === 1 ? '' : 's'}`),
+    ]));
+    const table = el('table');
+    table.appendChild(lessonTableHead());
+    const tbody = el('tbody');
+    for (const d of dates) {
+      tbody.appendChild(buildLessonRow({ classId, date: d.date, time: d.time, end: d.end, lesson: lessonsByDate.get(d.date) || null, editableDate: false }));
+    }
+    table.appendChild(tbody);
+    details.appendChild(table);
+    panel.appendChild(details);
+  }
+  const unscheduled = lessons.filter((l) => !l.date || !scheduledDates.has(l.date));
+  if (unscheduled.length) {
+    const details = el('details', { class: 'lesson-term' });
+    details.setAttribute('open', '');
+    details.appendChild(el('summary', {}, [
+      el('span', { class: 'lesson-term-name' }, 'Other'),
+      el('span', { class: 'lesson-term-count' }, `${unscheduled.length} entr${unscheduled.length === 1 ? 'y' : 'ies'}`),
+    ]));
+    const table = el('table');
+    table.appendChild(lessonTableHead());
+    const tbody = el('tbody');
+    for (const lesson of unscheduled) tbody.appendChild(buildLessonRow({ classId, date: lesson.date, lesson, editableDate: true }));
+    table.appendChild(tbody);
+    details.appendChild(table);
+    panel.appendChild(details);
+  }
+  panel.appendChild(el('h3', {}, 'Add a lesson for another date'));
+  panel.appendChild(el('p', { class: 'muted' }, 'For a date already listed above, use "Add" on that row instead.'));
   const { form, errBox } = buildNewLessonForm(classId, () => renderClassDetail(classId, 'lessons'));
   panel.append(form, errBox);
 }
 
-function lessonField(label, text) {
-  return el('div', { class: 'lesson-field' }, [
-    el('span', { class: 'lesson-field-label' }, label),
-    el('div', { class: 'lesson-field-text' }, text),
-  ]);
-}
-
-// Self-contained card: toggles between a view and an edit form in place,
-// so editing one lesson never disturbs the rest of the list.
-function buildLessonCard(lesson, onChange) {
-  const card = el('div', { class: 'lesson-card' });
-
-  function renderView() {
-    clear(card);
-    const editBtn = el('button', { class: 'secondary' }, 'Edit');
-    const delBtn = el('button', { class: 'danger' }, 'Delete');
-    editBtn.addEventListener('click', renderEdit);
-    delBtn.addEventListener('click', async () => {
-      if (!confirm(`Delete lesson "${lesson.topic}"?`)) return;
-      await api(`/api/lessons/${lesson.id}`, { method: 'DELETE' });
-      onChange();
-    });
-    card.appendChild(el('div', { class: 'lesson-card-header' }, [
-      el('div', {}, [
-        lesson.date ? el('span', { class: 'lesson-date' }, lesson.date) : null,
-        el('h4', {}, lesson.topic),
-      ].filter(Boolean)),
-      el('div', { class: 'edit-actions' }, [editBtn, delBtn]),
-    ]));
-    if (lesson.objectives) card.appendChild(lessonField('Objectives', lesson.objectives));
-    if (lesson.resources) card.appendChild(lessonField('Resources', lesson.resources));
-    if (lesson.notes) card.appendChild(lessonField('Notes', lesson.notes));
+// Self-contained row: toggles between a view and an edit form in place, so editing
+// one lesson never disturbs the rest of the table.
+function buildLessonRow({ classId, date, time, end, lesson, editableDate }) {
+  const tr = el('tr');
+  function dateLabel() {
+    if (!date) return 'No date';
+    return time ? `${formatDateLong(date)}, ${formatTime(time)}–${formatTime(end)}` : formatDateLong(date);
   }
-
+  function renderView() {
+    clear(tr);
+    if (lesson) {
+      const editBtn = el('button', { class: 'secondary' }, 'Edit');
+      const delBtn = el('button', { class: 'danger' }, 'Delete');
+      editBtn.addEventListener('click', renderEdit);
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(`Delete lesson "${lesson.topic}"?`)) return;
+        await api(`/api/lessons/${lesson.id}`, { method: 'DELETE' });
+        if (editableDate) { tr.remove(); return; }
+        lesson = null;
+        renderView();
+      });
+      tr.append(
+        el('td', {}, dateLabel()), el('td', {}, lesson.topic), el('td', {}, lesson.objectives || ''),
+        el('td', {}, lesson.resources || ''), el('td', {}, lesson.notes || ''),
+        el('td', {}, el('div', { class: 'edit-actions' }, [editBtn, delBtn])),
+      );
+    } else {
+      const addBtn = el('button', { class: 'secondary' }, 'Add');
+      addBtn.addEventListener('click', renderEdit);
+      tr.append(el('td', {}, dateLabel()), el('td', { class: 'muted', colspan: '4' }, 'No lesson plan for this date'), el('td', {}, addBtn));
+    }
+  }
   function renderEdit() {
-    clear(card);
-    const form = el('form', { class: 'row' });
-    const date = el('input', { type: 'date', value: lesson.date || '' });
-    const topic = el('input', { value: lesson.topic, required: 'true', maxlength: '200' });
-    const objectives = el('textarea', { maxlength: '2000' }, lesson.objectives || '');
-    const resources = el('input', { value: lesson.resources || '', maxlength: '500' });
-    const notes = el('textarea', { maxlength: '2000' }, lesson.notes || '');
-    form.append(
-      el('div', {}, [el('label', {}, 'Date'), date]),
-      el('div', {}, [el('label', {}, 'Topic'), topic]),
-      el('div', { style: 'flex-basis:100%' }, [el('label', {}, 'Objectives'), objectives]),
-      el('div', {}, [el('label', {}, 'Resources'), resources]),
-      el('div', { style: 'flex-basis:100%' }, [el('label', {}, 'Notes'), notes])
-    );
-    const errBox = el('div', {});
-    const saveBtn = el('button', { type: 'submit' }, 'Save');
+    clear(tr);
+    const dateInput = editableDate ? el('input', { type: 'date', value: (lesson && lesson.date) || date || '' }) : null;
+    const topic = el('input', { value: (lesson && lesson.topic) || '', required: 'true', maxlength: '200' });
+    const objectives = el('textarea', { maxlength: '2000' }, (lesson && lesson.objectives) || '');
+    const resources = el('input', { value: (lesson && lesson.resources) || '', maxlength: '500' });
+    const notes = el('textarea', { maxlength: '2000' }, (lesson && lesson.notes) || '');
+    const saveBtn = el('button', { type: 'button' }, 'Save');
     const cancelBtn = el('button', { type: 'button', class: 'secondary' }, 'Cancel');
-    form.appendChild(el('div', { class: 'edit-actions' }, [saveBtn, cancelBtn]));
+    const errBox = el('div', {});
     cancelBtn.addEventListener('click', renderView);
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    saveBtn.addEventListener('click', async () => {
       clear(errBox);
+      const payload = {
+        date: (editableDate ? dateInput.value : date) || undefined,
+        topic: topic.value, objectives: objectives.value || undefined,
+        resources: resources.value || undefined, notes: notes.value || undefined,
+      };
       try {
-        const updated = await api(`/api/lessons/${lesson.id}`, {
-          method: 'PUT',
-          body: {
-            date: date.value || undefined, topic: topic.value,
-            objectives: objectives.value || undefined, resources: resources.value || undefined, notes: notes.value || undefined,
-          },
-        });
-        Object.assign(lesson, updated);
+        if (lesson) {
+          const updated = await api(`/api/lessons/${lesson.id}`, { method: 'PUT', body: payload });
+          Object.assign(lesson, updated);
+        } else {
+          lesson = await api(`/api/classes/${classId}/lessons`, { method: 'POST', body: payload });
+        }
         renderView();
       } catch (err) { showError(errBox, err); }
     });
-    card.append(form, errBox);
+    tr.append(
+      el('td', {}, dateInput || dateLabel()), el('td', {}, topic), el('td', {}, objectives), el('td', {}, resources), el('td', {}, notes),
+      el('td', {}, [el('div', { class: 'edit-actions' }, [saveBtn, cancelBtn]), errBox]),
+    );
   }
-
   renderView();
-  return card;
+  return tr;
 }
 
 function buildNewLessonForm(classId, onCreated) {
@@ -1379,7 +1398,10 @@ function renderScheduleWeek(panel, iso, classes, lessons) {
         for (const s of concurrent) {
           const block = el('div', {
             class: 'week-tt-session', style: `--sc:${s.color}; --sc-soft:${hexToRgba(s.color, 0.18)}`,
-          }, s.className);
+          }, [
+            el('div', {}, s.className),
+            s.venue ? el('div', { class: 'week-tt-session-venue' }, s.venue) : null,
+          ].filter(Boolean));
           block.addEventListener('click', () => { location.hash = `#/classes/${s.classId}/roster`; });
           cell.appendChild(block);
         }
@@ -1440,11 +1462,14 @@ function renderScheduleMonth(panel, yyyymm, classes, lessons) {
       const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
       cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
       if (sessions.length) {
-        const seen = new Set();
-        const dots = sessions.filter((s) => !seen.has(s.classId) && seen.add(s.classId))
-          .map((s) => el('span', { class: 'month-cell-dot', title: s.className, style: `background:${s.color}` }));
-        cell.appendChild(el('div', { class: 'month-cell-dots' }, dots));
-        cell.appendChild(el('div', { class: 'month-cell-count' }, `${sessions.length} class${sessions.length === 1 ? '' : 'es'}`));
+        const list = el('div', { class: 'month-cell-sessions' });
+        for (const s of sessions) {
+          list.appendChild(el('div', { class: 'month-cell-session' }, [
+            el('span', { class: 'month-cell-dot', style: `background:${s.color}` }),
+            el('span', {}, `${formatTime(s.time)} ${s.className}`),
+          ]));
+        }
+        cell.appendChild(list);
       } else if (status.kind === 'holiday' || status.kind === 'vacation') {
         cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));
       }
@@ -1598,7 +1623,7 @@ function buildUnseatedPool(cls, classId) {
   if (!unseated.length) {
     list.appendChild(el('p', { class: 'muted' }, cls.roster.length ? 'Everyone has a seat.' : 'No students enrolled yet.'));
   } else {
-    for (const s of unseated) list.appendChild(buildSeatingChip(s.student_id, s.name));
+    for (const s of unseated) list.appendChild(buildSeatingChip(s.student_id, studentShortLabel(s)));
   }
   list.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; list.classList.add('seating-dragover'); });
   list.addEventListener('dragleave', () => list.classList.remove('seating-dragover'));
@@ -1723,7 +1748,7 @@ function buildSeatGrid(cls, classId, editMode) {
       const cell = el('div', { class: 'seat-cell seat' + (student ? ' seat-occupied' : ''), 'data-seat': key });
       if (student) {
         cell.draggable = true;
-        cell.appendChild(el('div', { class: 'seat-student' }, student.name));
+        cell.appendChild(el('div', { class: 'seat-student' }, studentShortLabel(student)));
         cell.addEventListener('dragstart', (e) => {
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData('text/plain', JSON.stringify({ studentId, fromSeat: key }));
@@ -1761,7 +1786,7 @@ async function renderStudentsList() {
 
   const form = el('form', { class: 'row' });
   const fullName = el('input', { placeholder: 'Full name', required: 'true', maxlength: '200' });
-  const name = el('input', { placeholder: 'Name (preferred)', required: 'true', maxlength: '100' });
+  const name = el('input', { placeholder: 'Name (preferred, optional)', maxlength: '100' });
   const formClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
   const email = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
   const submit = el('button', { type: 'submit' }, 'Add student');
@@ -1915,11 +1940,11 @@ async function renderStudentView(panel, id, student) {
 
 function renderStudentEdit(panel, id, student) {
   clear(panel);
-  panel.appendChild(el('h2', {}, `Edit ${student.name}`));
+  panel.appendChild(el('h2', {}, ['Edit ', ...formatStudentNameNodes(student)]));
 
   const form = el('form', { class: 'row' });
   const fullName = el('input', { value: student.full_name, required: 'true', maxlength: '200' });
-  const name = el('input', { value: student.name, required: 'true', maxlength: '100' });
+  const name = el('input', { value: student.name, maxlength: '100', placeholder: '(optional)' });
   const formClass = el('input', { value: student.form_class, required: 'true', maxlength: '50' });
   const email = el('input', { type: 'email', value: student.email || '', maxlength: '254' });
   const notes = el('textarea', { maxlength: '2000' }, student.notes || '');

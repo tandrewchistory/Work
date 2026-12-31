@@ -65,4 +65,33 @@ if (legacyRows.length) {
   backfill(legacyRows);
 }
 
+// A database created before preferred names could be left blank has `students.name`
+// under a stricter CHECK (non-empty) that `CREATE TABLE IF NOT EXISTS` can't relax
+// retroactively. SQLite can't ALTER a CHECK constraint directly, so recreate the
+// table with the relaxed one and copy the (already-valid, since non-empty always
+// satisfies the new check too) rows across.
+const studentsTableRow = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'students'").get();
+if (studentsTableRow && studentsTableRow.sql.includes('length(trim(name)) > 0')) {
+  db.pragma('foreign_keys = OFF');
+  const migrateStudents = db.transaction(() => {
+    db.exec(`
+      ALTER TABLE students RENAME TO students_pre_blank_name;
+      CREATE TABLE students (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        full_name   TEXT NOT NULL CHECK (length(trim(full_name)) > 0 AND length(full_name) <= 200),
+        name        TEXT NOT NULL CHECK (length(name) <= 100),
+        form_class  TEXT NOT NULL CHECK (length(trim(form_class)) > 0 AND length(form_class) <= 50),
+        email       TEXT UNIQUE CHECK (email IS NULL OR length(email) <= 254),
+        notes       TEXT CHECK (notes IS NULL OR length(notes) <= 2000),
+        created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      );
+      INSERT INTO students (id, full_name, name, form_class, email, notes, created_at)
+        SELECT id, full_name, name, form_class, email, notes, created_at FROM students_pre_blank_name;
+      DROP TABLE students_pre_blank_name;
+    `);
+  });
+  migrateStudents();
+  db.pragma('foreign_keys = ON');
+}
+
 module.exports = db;
