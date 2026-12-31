@@ -76,15 +76,16 @@ It's read-only (click a session to jump to that class) and aggregates
 across *all* classes, unlike the per-class Roster/Attendance/Gradebook tabs.
 
 Day view shows the date and its term/week status on the same line, styled
-the same as the date itself (the status text is just the odd/even parity
-in Week view, since the week number is already in that view's own
-heading). Week view is a horizontal timetable — Monday's row on top,
-Friday's on the bottom, columns are the 35-minute periods from 7:30am to
-3:40pm, and a session's block spans however many columns its slot covers
-— with a heading like "Term 1 Week 1 (4 Jan to 8 Jan)" rather than a bare
-date. Month view runs Sunday to Saturday (not Monday-first) with a "Wk"
-column on the left showing each row's term/week number — click it to open
-that week in Week view.
+the same as the date itself. Week view is a horizontal timetable —
+Monday's row on top, Friday's on the bottom, columns are the 35-minute
+periods from 7:30am to 3:40pm, and a session's block spans however many
+columns its slot covers — with a heading like "Term 1 Week 1 (4 Jan to 8
+Jan)" rather than a bare date; since that heading already states the term,
+week and date range, a plain school day's own per-day label in that view
+is left blank (holidays, vacations and weekends still show their own
+label there). Month view runs Sunday to Saturday (not Monday-first) with
+a "Wk" column on the left showing each row's term number and week number
+(e.g. "T1" / "Wk 1") — click it to open that week in Week view.
 
 The term calendar (`TERMS_2027`, `VACATIONS_2027`, `SCHOOL_HOLIDAYS_2027`
 in `public/app.js`) is the 2027 Secondary School calendar from MOE's

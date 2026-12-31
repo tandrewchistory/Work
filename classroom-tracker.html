@@ -131,7 +131,7 @@ td.form-class { color: var(--muted); font-size: 13px; }
 .month-grid { display: grid; grid-template-columns: 42px repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .month-grid-label { background: var(--panel); padding: 8px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); text-align: center; font-weight: 600; }
 .month-grid-week-label { color: var(--muted); opacity: 0.6; }
-.month-grid-week { background: var(--panel); display: flex; align-items: center; justify-content: center; font-size: 10.5px; color: var(--muted); cursor: pointer; }
+.month-grid-week { background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; color: var(--muted); cursor: pointer; line-height: 1.3; }
 .month-grid-week:hover { color: var(--accent); }
 .month-cell { background: var(--panel); min-height: 68px; padding: 6px 7px; cursor: pointer; }
 .month-cell:hover { background: #eef1fd; }
@@ -1970,8 +1970,8 @@ function weekDayStatusLabel(info) {
   if (info.isWeekend) return { text: info.dow === 'Sat' ? 'Saturday' : 'Sunday', kind: 'weekend' };
   if (info.vacation) return { text: info.vacation.name, kind: 'vacation' };
   if (info.holiday) return { text: info.holiday.name, kind: 'holiday' };
-  if (!info.term) return { text: 'Outside school year', kind: 'none' };
-  return { text: info.parity, kind: 'school' };
+  if (!info.term) return { text: '', kind: 'none' };
+  return { text: '', kind: 'school' };
 }
 
 function buildNavRow(onPrev, onNext, onToday, extra) {
@@ -2146,7 +2146,13 @@ function renderScheduleMonth(panel, yyyymm) {
     // cursor is always a Sunday here; the school week it opens starts the next day.
     const rowMonday = addDaysISO(cursor, 1);
     const rowInfo = getDayInfo(rowMonday);
-    const weekCell = el('div', { class: 'month-grid-week' }, rowInfo.term ? `Wk ${rowInfo.weekIndex + 1}` : '');
+    const weekCell = el('div', { class: 'month-grid-week' });
+    if (rowInfo.term) {
+      weekCell.append(
+        el('div', {}, rowInfo.term.name.replace('Term ', 'T')),
+        el('div', {}, `Wk ${rowInfo.weekIndex + 1}`)
+      );
+    }
     weekCell.addEventListener('click', () => { location.hash = `#/schedule/week/${rowMonday}`; });
     grid.appendChild(weekCell);
 

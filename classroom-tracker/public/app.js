@@ -1022,8 +1022,8 @@ function weekDayStatusLabel(info) {
   if (info.isWeekend) return { text: info.dow === 'Sat' ? 'Saturday' : 'Sunday', kind: 'weekend' };
   if (info.vacation) return { text: info.vacation.name, kind: 'vacation' };
   if (info.holiday) return { text: info.holiday.name, kind: 'holiday' };
-  if (!info.term) return { text: 'Outside school year', kind: 'none' };
-  return { text: info.parity, kind: 'school' };
+  if (!info.term) return { text: '', kind: 'none' };
+  return { text: '', kind: 'school' };
 }
 
 function buildNavRow(onPrev, onNext, onToday, extra) {
@@ -1210,7 +1210,13 @@ function renderScheduleMonth(panel, yyyymm, classes, lessons) {
     // cursor is always a Sunday here; the school week it opens starts the next day.
     const rowMonday = addDaysISO(cursor, 1);
     const rowInfo = getDayInfo(rowMonday);
-    const weekCell = el('div', { class: 'month-grid-week' }, rowInfo.term ? `Wk ${rowInfo.weekIndex + 1}` : '');
+    const weekCell = el('div', { class: 'month-grid-week' });
+    if (rowInfo.term) {
+      weekCell.append(
+        el('div', {}, rowInfo.term.name.replace('Term ', 'T')),
+        el('div', {}, `Wk ${rowInfo.weekIndex + 1}`)
+      );
+    }
     weekCell.addEventListener('click', () => { location.hash = `#/schedule/week/${rowMonday}`; });
     grid.appendChild(weekCell);
 
