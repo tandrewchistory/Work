@@ -699,9 +699,7 @@ function getDayInfo(iso) {
 // All of a date's class sessions, resolved from each class's odd/even-week slots against
 // that date's actual parity, plus any lesson plan logged for that class on that date.
 // Only classes whose semester covers this date's term contribute sessions.
-function getSessionsForDate(iso) {
-  const info = getDayInfo(iso);
-  if (!info.isSchoolDay) return { info, sessions: [] };
+function sessionsForDayInfo(info, iso) {
   const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
   const sessions = [];
   for (const cls of state.classes) {
@@ -717,7 +715,24 @@ function getSessionsForDate(iso) {
     const lesson = state.lessons.find((l) => l.class_id === s.classId && l.date === iso);
     s.lessonTopic = lesson ? lesson.topic : null;
   }
-  return { info, sessions };
+  return sessions;
+}
+
+function getSessionsForDate(iso) {
+  const info = getDayInfo(iso);
+  if (!info.isSchoolDay) return { info, sessions: [] };
+  return { info, sessions: sessionsForDayInfo(info, iso) };
+}
+
+// Like getSessionsForDate, but keeps a session on a public-holiday date within a term
+// instead of dropping it (still dropping weekends and anything outside a term, i.e. the
+// vacation weeks between terms). The .ics export uses this: it keeps the full recurring
+// schedule and leaves removing any session a holiday actually cancels to whoever
+// imports it, since only they know which of their school's observances do that.
+function getRawSessionsForDate(iso) {
+  const info = getDayInfo(iso);
+  if (!info.term || info.isWeekend) return { info, sessions: [] };
+  return { info, sessions: sessionsForDayInfo(info, iso) };
 }
 
 /* ============================== ICS export ============================== */
@@ -756,8 +771,8 @@ function buildSemesterICS(semester) {
   const events = [];
   for (const term of terms) {
     for (let iso = term.start; iso <= term.end; iso = addDaysISO(iso, 1)) {
-      const { sessions } = getSessionsForDate(iso);
-      for (const s of sessions) events.push({ ...s, date: iso });
+      const { info, sessions } = getRawSessionsForDate(iso);
+      for (const s of sessions) events.push({ ...s, date: iso, holidayName: info.holiday ? info.holiday.name : null });
     }
   }
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
@@ -768,9 +783,12 @@ function buildSemesterICS(semester) {
     lines.push(`DTSTAMP:${stamp}`);
     lines.push(`DTSTART:${icsDateTimeUTC(ev.date, ev.time)}`);
     lines.push(`DTEND:${icsDateTimeUTC(ev.date, ev.end)}`);
-    lines.push(icsFoldLine(`SUMMARY:${icsEscape(ev.className)}`));
+    lines.push(icsFoldLine(`SUMMARY:${icsEscape((ev.holidayName ? '\u26a0 ' : '') + ev.className)}`));
     if (ev.venue) lines.push(icsFoldLine(`LOCATION:${icsEscape(ev.venue)}`));
-    if (ev.lessonTopic) lines.push(icsFoldLine(`DESCRIPTION:${icsEscape('Topic: ' + ev.lessonTopic)}`));
+    const descParts = [];
+    if (ev.lessonTopic) descParts.push(`Topic: ${ev.lessonTopic}`);
+    if (ev.holidayName) descParts.push(`Note: this date is a public holiday (${ev.holidayName}) \u2014 check whether this class actually runs, and delete this event if not.`);
+    if (descParts.length) lines.push(icsFoldLine(`DESCRIPTION:${icsEscape(descParts.join('\n'))}`));
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
@@ -2779,7 +2797,7 @@ function renderScheduleTerm(panel) {
     icsRow.appendChild(btn);
   }
   panel.appendChild(icsRow);
-  panel.appendChild(el('p', { class: 'muted' }, 'Each file covers every scheduled session for that semester\u2019s classes, skipping holidays, vacations, and weekends \u2014 import it into Google Calendar or any other calendar app.'));
+  panel.appendChild(el('p', { class: 'muted' }, 'Each file covers every scheduled session for that semester\u2019s classes \u2014 import it into Google Calendar or any other calendar app. It keeps the raw recurring schedule, including sessions that fall on a public holiday (marked with \u26a0 and a note, since only you know which actually end up cancelled) \u2014 delete those manually after importing.'));
 
   const blocks = [
     ...TERMS_2027.map((t) => ({ ...t, kind: 'term' })),

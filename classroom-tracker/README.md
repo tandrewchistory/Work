@@ -143,13 +143,20 @@ another year's dates the same way to extend it.
 
 The Term view also has a "Download timetable (.ics)" button per semester,
 for importing a semester's schedule into Google Calendar or any other
-calendar app. It contains one event per actual scheduled session in that
-semester (resolved the same way as the other Schedule views, so holidays,
-vacations, and weekends are already excluded) rather than a recurrence
-rule, since the odd/even-week rotation plus calendar breaks aren't
-expressible as a single RRULE. Each event's start/end time is converted
-from Singapore time (a fixed UTC+8 offset — Singapore has had no DST since
-1982, so no timezone database/VTIMEZONE block is needed) to UTC.
+calendar app. It contains one event per scheduled session in that semester
+(resolved by the same odd/even-week slot matching the other Schedule views
+use) rather than a recurrence rule, since the rotation plus calendar
+breaks aren't expressible as a single RRULE. Unlike the Schedule views, it
+keeps the raw recurring schedule rather than resolving it against public
+holidays — a session that falls on one is still included, but its title is
+prefixed with "⚠" and its description notes the holiday, since only the
+user knows which of their school's observances actually end up cancelling
+that particular class; removing those is left to them after importing.
+Vacation weeks between terms are still excluded (there's no slot data
+covering them at all) and so are weekends (slots are Monday–Friday only).
+Each event's start/end time is converted from Singapore time (a fixed
+UTC+8 offset — Singapore has had no DST since 1982, so no timezone
+database/VTIMEZONE block is needed) to UTC.
 
 ## Seating
 
