@@ -141,6 +141,16 @@ every 2027 term happens to start on a Monday. A date outside this range
 (any year but 2027) shows "Outside school year" with no sessions; add
 another year's dates the same way to extend it.
 
+The Term view also has a "Download timetable (.ics)" button per semester,
+for importing a semester's schedule into Google Calendar or any other
+calendar app. It contains one event per actual scheduled session in that
+semester (resolved the same way as the other Schedule views, so holidays,
+vacations, and weekends are already excluded) rather than a recurrence
+rule, since the odd/even-week rotation plus calendar breaks aren't
+expressible as a single RRULE. Each event's start/end time is converted
+from Singapore time (a fixed UTC+8 offset — Singapore has had no DST since
+1982, so no timezone database/VTIMEZONE block is needed) to UTC.
+
 ## Seating
 
 A "Seating" tab on each class lets you lay out the room as a grid (rows x

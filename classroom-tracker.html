@@ -571,6 +571,75 @@ function getSessionsForDate(iso) {
   return { info, sessions };
 }
 
+/* ============================== ICS export ============================== */
+
+// The school calendar is Singapore time (UTC+8, no DST ever observed), so converting
+// to UTC is a fixed offset rather than anything timezone-library-worthy; writing
+// events in UTC (trailing Z) keeps the file simple and avoids needing a VTIMEZONE block.
+function icsDateTimeUTC(iso, hhmm) {
+  const d = new Date(`${iso}T${hhmm}:00+08:00`);
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+function icsEscape(text) {
+  return String(text).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+}
+// RFC 5545 content lines over 75 octets are folded onto a continuation line that
+// starts with a single space; Google Calendar tolerates unfolded lines anyway, but
+// folding keeps the file spec-correct for any other calendar app that's stricter.
+function icsFoldLine(line) {
+  const limit = 75;
+  if (line.length <= limit) return line;
+  let result = line.slice(0, limit);
+  let rest = line.slice(limit);
+  while (rest.length) {
+    result += '\r\n ' + rest.slice(0, limit - 1);
+    rest = rest.slice(limit - 1);
+  }
+  return result;
+}
+
+// One VEVENT per actual scheduled session in the semester (not a recurrence rule),
+// since the odd/even-week rotation plus holidays/vacations aren't expressible as a
+// single simple RRULE — walking every day via getSessionsForDate already resolves
+// all of that correctly, so this just collects what it returns.
+function buildSemesterICS(semester) {
+  const terms = TERMS_2027.filter((t) => termSemester(t) === semester);
+  const events = [];
+  for (const term of terms) {
+    for (let iso = term.start; iso <= term.end; iso = addDaysISO(iso, 1)) {
+      const { sessions } = getSessionsForDate(iso);
+      for (const s of sessions) events.push({ ...s, date: iso });
+    }
+  }
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Classroom Tracker//Semester Timetable//EN', 'CALSCALE:GREGORIAN'];
+  for (const ev of events) {
+    lines.push('BEGIN:VEVENT');
+    lines.push(icsFoldLine(`UID:${ev.classId}-${ev.date}-${ev.time.replace(':', '')}@classroom-tracker`));
+    lines.push(`DTSTAMP:${stamp}`);
+    lines.push(`DTSTART:${icsDateTimeUTC(ev.date, ev.time)}`);
+    lines.push(`DTEND:${icsDateTimeUTC(ev.date, ev.end)}`);
+    lines.push(icsFoldLine(`SUMMARY:${icsEscape(ev.className)}`));
+    if (ev.venue) lines.push(icsFoldLine(`LOCATION:${icsEscape(ev.venue)}`));
+    if (ev.lessonTopic) lines.push(icsFoldLine(`DESCRIPTION:${icsEscape('Topic: ' + ev.lessonTopic)}`));
+    lines.push('END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
+}
+
+function downloadIcs(semester) {
+  const blob = new Blob([buildSemesterICS(semester)], { type: 'text/calendar' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `classroom-tracker-semester-${semester}.ics`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 function emptyState() {
   return { classes: [], students: [], enrollments: [], attendance: [], assignments: [], grades: [], lessons: [] };
 }
@@ -2553,6 +2622,15 @@ function renderScheduleMonth(panel, yyyymm) {
 function renderScheduleTerm(panel) {
   panel.appendChild(el('h2', {}, 'Term Calendar · 2027'));
   panel.appendChild(el('p', { class: 'muted' }, 'Secondary Schools (MOE) — source: moe.gov.sg press release, 14 Jul 2026.'));
+
+  const icsRow = el('div', { class: 'row' });
+  for (const { value, label } of SEMESTERS) {
+    const btn = el('button', { class: 'secondary' }, `Download ${label} timetable (.ics)`);
+    btn.addEventListener('click', () => downloadIcs(value));
+    icsRow.appendChild(btn);
+  }
+  panel.appendChild(icsRow);
+  panel.appendChild(el('p', { class: 'muted' }, 'Each file covers every scheduled session for that semester\u2019s classes, skipping holidays, vacations, and weekends \u2014 import it into Google Calendar or any other calendar app.'));
 
   const blocks = [
     ...TERMS_2027.map((t) => ({ ...t, kind: 'term' })),
