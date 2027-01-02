@@ -431,9 +431,10 @@ const GENDERS = [
 function genderLabel(value) {
   return (GENDERS.find((g) => g.value === (value || '')) || GENDERS[0]).label;
 }
-// A blank cell reads better than "— Not specified —" repeated down a whole column.
+// A bare letter (blank when unspecified) for a table column that needs a compact
+// display rather than "Male"/"Female"/"— Not specified —" repeated down every row.
 function genderShortLabel(value) {
-  return value === 'M' || value === 'F' ? genderLabel(value) : '';
+  return value === 'M' || value === 'F' ? value : '';
 }
 
 // Typical MOE Secondary School subjects. "Other" is kept as a catch-all so an
@@ -476,6 +477,15 @@ function buildSemesterSelect(selected) {
 function buildGenderSelect(selected) {
   const select = el('select', {});
   for (const g of GENDERS) select.appendChild(el('option', { value: g.value }, g.label));
+  select.value = selected === 'M' || selected === 'F' ? selected : '';
+  return select;
+}
+// Same options, but labelled with a bare letter ("M"/"F"/blank) and narrow -- for an
+// inline table cell (the Roster), where the full word just takes up space a teacher
+// scanning a list of names doesn't need.
+function buildGenderSelectCompact(selected) {
+  const select = el('select', { class: 'gender-select-compact' });
+  for (const g of GENDERS) select.appendChild(el('option', { value: g.value }, g.value || '\u2014'));
   select.value = selected === 'M' || selected === 'F' ? selected : '';
   return select;
 }
@@ -910,12 +920,12 @@ async function renderRoster(panel, cls, classId) {
 
   const table = el('table');
   table.appendChild(el('thead', {}, el('tr', {}, [
-    el('th', {}, 'Index No.'), el('th', {}, 'Name'), el('th', {}, 'Gender'), el('th', {}, 'Form Class'),
+    el('th', { class: 'index-number-cell' }, 'Index No.'), el('th', {}, 'Name'), el('th', { class: 'gender-cell' }, 'Gender'), el('th', {}, 'Form Class'),
     el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, ''),
   ])));
   const tbody = el('tbody');
   for (const s of cls.roster) {
-    const genderSelect = buildGenderSelect(s.gender);
+    const genderSelect = buildGenderSelectCompact(s.gender);
     genderSelect.addEventListener('change', async () => {
       try {
         await api(`/api/students/${s.student_id}`, {
@@ -935,9 +945,9 @@ async function renderRoster(panel, cls, classId) {
       renderClassDetail(classId, 'roster');
     });
     tbody.appendChild(el('tr', {}, [
-      el('td', {}, String(s.index_number)),
+      el('td', { class: 'index-number-cell' }, String(s.index_number)),
       el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
-      el('td', {}, genderSelect),
+      el('td', { class: 'gender-cell' }, genderSelect),
       el('td', { class: 'form-class' }, s.form_class),
       el('td', {}, s.email || ''),
       el('td', {}, s.notes || ''),
@@ -2051,7 +2061,7 @@ async function renderStudentsList() {
         return;
       }
       const table = el('table');
-      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Gender'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
+      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', { class: 'gender-cell' }, 'Gender'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
       const tbody = el('tbody');
       for (const s of students) {
         const del = el('button', { class: 'danger' }, 'Delete');
@@ -2063,7 +2073,7 @@ async function renderStudentsList() {
         });
         const tr = el('tr', { class: 'clickable' }, [
           el('td', {}, studentLink(formatStudentNameNodes(s), s.id)),
-          el('td', {}, genderShortLabel(s.gender)),
+          el('td', { class: 'gender-cell' }, genderShortLabel(s.gender)),
           el('td', { class: 'form-class' }, s.form_class),
           el('td', {}, s.email || ''),
           el('td', {}, s.notes || ''),
@@ -2122,7 +2132,7 @@ async function renderStudentView(panel, id, student) {
     panel.appendChild(el('p', { class: 'muted' }, 'Not enrolled in any classes yet.'));
   } else {
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Index No.'), el('th', {}, 'Attendance'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', { class: 'index-number-cell' }, 'Index No.'), el('th', {}, 'Attendance'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
@@ -2132,7 +2142,7 @@ async function renderStudentView(panel, id, student) {
       });
       const att = c.attendance;
       const attText = att.total ? `${Math.round(att.rate * 100)}% (${att.present + att.tardy}/${att.total})` : 'No record yet';
-      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, String(c.index_number)), el('td', {}, attText), el('td', {}, remove)]);
+      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', { class: 'index-number-cell' }, String(c.index_number)), el('td', {}, attText), el('td', {}, remove)]);
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);

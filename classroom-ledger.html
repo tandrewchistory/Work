@@ -253,6 +253,9 @@ td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size
   padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
 }
 .enroll-search-row-label { font-size: 13.5px; }
+.index-number-cell { width: 1px; white-space: nowrap; text-align: center; }
+.gender-cell { width: 1px; white-space: nowrap; text-align: center; }
+.gender-select-compact { width: 52px; text-align: center; text-align-last: center; }
 .lesson-holiday-note { font-size: 11px; color: var(--tardy); margin-top: 2px; }
 .lesson-cancelled-badge {
   display: inline-block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em;
@@ -839,9 +842,10 @@ const GENDERS = [
 function genderLabel(value) {
   return (GENDERS.find((g) => g.value === (value || '')) || GENDERS[0]).label;
 }
-// A blank cell reads better than "— Not specified —" repeated down a whole column.
+// A bare letter (blank when unspecified) for a table column that needs a compact
+// display rather than "Male"/"Female"/"— Not specified —" repeated down every row.
 function genderShortLabel(value) {
-  return value === 'M' || value === 'F' ? genderLabel(value) : '';
+  return value === 'M' || value === 'F' ? value : '';
 }
 // Roster rows sort by gender (Female, then Male, then unspecified) before alphabetical
 // name.
@@ -1619,6 +1623,15 @@ function buildGenderSelect(selected) {
   select.value = selected === 'M' || selected === 'F' ? selected : '';
   return select;
 }
+// Same options, but labelled with a bare letter ("M"/"F"/blank) and narrow -- for an
+// inline table cell (the Roster), where the full word just takes up space a teacher
+// scanning a list of names doesn't need.
+function buildGenderSelectCompact(selected) {
+  const select = el('select', { class: 'gender-select-compact' });
+  for (const g of GENDERS) select.appendChild(el('option', { value: g.value }, g.value || '\u2014'));
+  select.value = selected === 'M' || selected === 'F' ? selected : '';
+  return select;
+}
 
 // A row of clickable swatches rather than a <select>, so the color itself is what's
 // picked from, not just its name.
@@ -1937,12 +1950,12 @@ function renderRoster(panel, cls, classId) {
 
   const table = el('table');
   table.appendChild(el('thead', {}, el('tr', {}, [
-    el('th', {}, 'Index No.'), el('th', {}, 'Name'), el('th', {}, 'Gender'), el('th', {}, 'Form Class'),
+    el('th', { class: 'index-number-cell' }, 'Index No.'), el('th', {}, 'Name'), el('th', { class: 'gender-cell' }, 'Gender'), el('th', {}, 'Form Class'),
     el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, ''),
   ])));
   const tbody = el('tbody');
   for (const s of cls.roster) {
-    const genderSelect = buildGenderSelect(s.gender);
+    const genderSelect = buildGenderSelectCompact(s.gender);
     genderSelect.addEventListener('change', () => {
       try {
         Store.updateStudent(s.student_id, {
@@ -1956,9 +1969,9 @@ function renderRoster(panel, cls, classId) {
     const remove = el('button', { class: 'secondary' }, 'Remove');
     remove.addEventListener('click', () => { Store.unenroll(s.enrollment_id); renderClassDetail(classId, 'roster'); });
     tbody.appendChild(el('tr', {}, [
-      el('td', {}, String(s.index_number)),
+      el('td', { class: 'index-number-cell' }, String(s.index_number)),
       el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
-      el('td', {}, genderSelect),
+      el('td', { class: 'gender-cell' }, genderSelect),
       el('td', { class: 'form-class' }, s.form_class),
       el('td', {}, s.email || ''),
       el('td', {}, s.notes || ''),
@@ -3036,7 +3049,7 @@ function renderStudentsList() {
       return;
     }
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Gender'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', { class: 'gender-cell' }, 'Gender'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const s of students) {
       const del = el('button', { class: 'danger' }, 'Delete');
@@ -3048,7 +3061,7 @@ function renderStudentsList() {
       });
       const tr = el('tr', { class: 'clickable' }, [
         el('td', {}, studentLink(formatStudentNameNodes(s), s.id)),
-        el('td', {}, genderShortLabel(s.gender)),
+        el('td', { class: 'gender-cell' }, genderShortLabel(s.gender)),
         el('td', { class: 'form-class' }, s.form_class),
         el('td', {}, s.email || ''),
         el('td', {}, s.notes || ''),
@@ -3102,14 +3115,14 @@ function renderStudentView(panel, id) {
     panel.appendChild(el('p', { class: 'muted' }, 'Not enrolled in any classes yet.'));
   } else {
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Index No.'), el('th', {}, 'Attendance'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', { class: 'index-number-cell' }, 'Index No.'), el('th', {}, 'Attendance'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
       remove.addEventListener('click', () => { Store.unenroll(c.enrollment_id); renderStudentView(panel, id); });
       const att = c.attendance;
       const attText = att.total ? `${Math.round(att.rate * 100)}% (${att.present + att.tardy}/${att.total})` : 'No record yet';
-      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, String(c.index_number)), el('td', {}, attText), el('td', {}, remove)]));
+      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', { class: 'index-number-cell' }, String(c.index_number)), el('td', {}, attText), el('td', {}, remove)]));
     }
     table.appendChild(tbody);
     panel.appendChild(table);

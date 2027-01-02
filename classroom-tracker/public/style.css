@@ -254,6 +254,9 @@ td.form-class { color: var(--muted); font-size: 13px; }
   padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
 }
 .enroll-search-row-label { font-size: 13.5px; }
+.index-number-cell { width: 1px; white-space: nowrap; text-align: center; }
+.gender-cell { width: 1px; white-space: nowrap; text-align: center; }
+.gender-select-compact { width: 52px; text-align: center; text-align-last: center; }
 .lesson-holiday-note { font-size: 11px; color: var(--tardy); margin-top: 2px; }
 .lesson-cancelled-badge {
   display: inline-block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em;
