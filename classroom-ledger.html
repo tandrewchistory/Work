@@ -247,6 +247,12 @@ td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size
 }
 .chip-remove:hover { color: var(--absent); background: none; }
 .edit-actions { display: flex; gap: 8px; margin-top: 4px; }
+.enroll-search-results { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 280px; overflow-y: auto; }
+.enroll-search-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
+}
+.enroll-search-row-label { font-size: 13.5px; }
 .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .lesson-term { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; overflow: hidden; }
 .lesson-term > summary {
@@ -1860,31 +1866,47 @@ function renderRoster(panel, cls, classId) {
   if (!cls.roster.length) panel.appendChild(el('p', { class: 'muted' }, 'No students enrolled yet.'));
 
   panel.appendChild(el('h3', {}, 'Enroll a student'));
-  const enrollRow = el('div', { class: 'row' });
-  const select = el('select');
   const enrolledIds = new Set(cls.roster.map((s) => s.student_id));
-  const available = Store.listStudents().filter((s) => !enrolledIds.has(s.id));
-  if (!available.length) {
-    select.appendChild(el('option', { value: '' }, 'No available students'));
-  } else {
-    for (const s of available) {
-      const label = (s.name || '').trim() ? `${s.name} — ${s.full_name} (${s.form_class})` : `${s.full_name} (${s.form_class})`;
-      select.appendChild(el('option', { value: String(s.id) }, label));
-    }
-  }
-  const enrollBtn = el('button', {}, 'Enroll');
   const enrollErr = el('div', {});
-  enrollRow.append(el('div', {}, [el('label', {}, 'Existing student'), select]), enrollBtn);
-  panel.append(enrollRow, enrollErr);
+  if (!Store.listStudents().some((s) => !enrolledIds.has(s.id))) {
+    panel.appendChild(el('p', { class: 'muted' }, 'No students available to enroll — add one below.'));
+  } else {
+    const RESULT_LIMIT = 20;
+    const searchInput = el('input', { type: 'search', placeholder: 'Search by name or form class…' });
+    const resultsBox = el('div', { class: 'enroll-search-results' });
+    panel.append(searchInput, resultsBox, enrollErr);
 
-  enrollBtn.addEventListener('click', () => {
-    clear(enrollErr);
-    if (!select.value) return;
-    try {
-      Store.enroll(classId, Number(select.value));
-      renderClassDetail(classId, 'roster');
-    } catch (err) { showError(enrollErr, err); }
-  });
+    function renderResults() {
+      clear(resultsBox);
+      const q = searchInput.value.trim();
+      if (!q) {
+        resultsBox.appendChild(el('p', { class: 'muted' }, 'Type a name or form class to search.'));
+        return;
+      }
+      const matches = Store.listStudents(q).filter((s) => !enrolledIds.has(s.id));
+      if (!matches.length) {
+        resultsBox.appendChild(el('p', { class: 'muted' }, 'No matching students.'));
+        return;
+      }
+      for (const s of matches.slice(0, RESULT_LIMIT)) {
+        const label = (s.name || '').trim() ? `${s.name} — ${s.full_name} (${s.form_class})` : `${s.full_name} (${s.form_class})`;
+        const enrollBtn = el('button', { class: 'secondary' }, 'Enroll');
+        enrollBtn.addEventListener('click', () => {
+          clear(enrollErr);
+          try {
+            Store.enroll(classId, s.id);
+            renderClassDetail(classId, 'roster');
+          } catch (err) { showError(enrollErr, err); }
+        });
+        resultsBox.appendChild(el('div', { class: 'enroll-search-row' }, [el('span', { class: 'enroll-search-row-label' }, label), enrollBtn]));
+      }
+      if (matches.length > RESULT_LIMIT) {
+        resultsBox.appendChild(el('p', { class: 'muted' }, `+${matches.length - RESULT_LIMIT} more match \u2014 refine your search.`));
+      }
+    }
+    searchInput.addEventListener('input', renderResults);
+    renderResults();
+  }
 
   panel.appendChild(el('h3', {}, 'Add a new student'));
   const newForm = el('form', { class: 'row' });

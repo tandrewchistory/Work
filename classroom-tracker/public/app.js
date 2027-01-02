@@ -894,37 +894,67 @@ async function renderRoster(panel, cls, classId) {
   if (!cls.roster.length) panel.appendChild(el('p', { class: 'muted' }, 'No students enrolled yet.'));
 
   panel.appendChild(el('h3', {}, 'Enroll a student'));
-  const enrollRow = el('div', { class: 'row' });
-  const select = el('select');
-  select.appendChild(el('option', { value: '' }, 'Loading students…'));
-  const enrollBtn = el('button', {}, 'Enroll');
+  const enrolledIds = new Set(cls.roster.map((s) => s.student_id));
   const enrollErr = el('div', {});
-  enrollRow.append(el('div', {}, [el('label', {}, 'Existing student'), select]), enrollBtn);
-  panel.append(enrollRow, enrollErr);
-
+  let anyAvailable = false;
   try {
     const allStudents = await api('/api/students');
-    const enrolledIds = new Set(cls.roster.map((s) => s.student_id));
-    const available = allStudents.filter((s) => !enrolledIds.has(s.id));
-    clear(select);
-    if (!available.length) {
-      select.appendChild(el('option', { value: '' }, 'No available students'));
-    } else {
-      for (const s of available) {
+    anyAvailable = allStudents.some((s) => !enrolledIds.has(s.id));
+  } catch (err) {
+    panel.appendChild(showErrorInline(err));
+  }
+
+  if (!anyAvailable) {
+    panel.appendChild(el('p', { class: 'muted' }, 'No students available to enroll — add one below.'));
+  } else {
+    const RESULT_LIMIT = 20;
+    const searchInput = el('input', { type: 'search', placeholder: 'Search by name or form class…' });
+    const resultsBox = el('div', { class: 'enroll-search-results' });
+    panel.append(searchInput, resultsBox, enrollErr);
+
+    async function renderResults() {
+      const q = searchInput.value.trim();
+      clear(resultsBox);
+      if (!q) {
+        resultsBox.appendChild(el('p', { class: 'muted' }, 'Type a name or form class to search.'));
+        return;
+      }
+      let matches;
+      try {
+        matches = (await api(`/api/students?q=${encodeURIComponent(q)}`)).filter((s) => !enrolledIds.has(s.id));
+      } catch (err) {
+        clear(resultsBox);
+        resultsBox.appendChild(showErrorInline(err));
+        return;
+      }
+      if (searchInput.value.trim() !== q) return; // a later keystroke's request already resolved
+      clear(resultsBox);
+      if (!matches.length) {
+        resultsBox.appendChild(el('p', { class: 'muted' }, 'No matching students.'));
+        return;
+      }
+      for (const s of matches.slice(0, RESULT_LIMIT)) {
         const label = (s.name || '').trim() ? `${s.name} — ${s.full_name} (${s.form_class})` : `${s.full_name} (${s.form_class})`;
-        select.appendChild(el('option', { value: String(s.id) }, label));
+        const enrollBtn = el('button', { class: 'secondary' }, 'Enroll');
+        enrollBtn.addEventListener('click', async () => {
+          clear(enrollErr);
+          try {
+            await api(`/api/classes/${classId}/enrollments`, { method: 'POST', body: { student_id: s.id } });
+            renderClassDetail(classId, 'roster');
+          } catch (err) { showError(enrollErr, err); }
+        });
+        resultsBox.appendChild(el('div', { class: 'enroll-search-row' }, [el('span', { class: 'enroll-search-row-label' }, label), enrollBtn]));
+      }
+      if (matches.length > RESULT_LIMIT) {
+        resultsBox.appendChild(el('p', { class: 'muted' }, `+${matches.length - RESULT_LIMIT} more match \u2014 refine your search.`));
       }
     }
-  } catch (err) { showError(enrollErr, err); }
-
-  enrollBtn.addEventListener('click', async () => {
-    clear(enrollErr);
-    if (!select.value) return;
-    try {
-      await api(`/api/classes/${classId}/enrollments`, { method: 'POST', body: { student_id: Number(select.value) } });
-      renderClassDetail(classId, 'roster');
-    } catch (err) { showError(enrollErr, err); }
-  });
+    let debounceTimer;
+    searchInput.addEventListener('input', () => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(renderResults, 250);
+    });
+  }
 
   panel.appendChild(el('h3', {}, 'Add a new student'));
   const newForm = el('form', { class: 'row' });

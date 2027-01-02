@@ -72,11 +72,15 @@ Optional environment variables:
   out); otherwise `name` is appended in parentheses (e.g. "Tan Wei Ming
   (Wei)" if "Wei" isn't literally part of the full name) so neither
   version is ever dropped. A handful of spots that need a single plain
-  label rather than that bolded mix (seating chips, enrollment dropdown
-  options) use `name`, falling back to `full_name` when blank. Listings
+  label rather than that bolded mix (seating chips, enrollment search
+  results) use `name`, falling back to `full_name` when blank. Listings
   are ordered Name, Form Class, Email, Notes. A class's
-  Roster tab has two ways to add someone: "Enroll a student" picks from
-  students who already exist elsewhere; "Add a new student" creates the
+  Roster tab has two ways to add someone: "Enroll a student" is a search
+  bar (matches by name or form class, 250ms-debounced in the Node app)
+  rather than a dropdown, since a school's whole student body doesn't fit
+  in one — typing shows matching not-yet-enrolled students as a list,
+  each with its own Enroll button, capped at 20 results with a "N more —
+  refine your search" note beyond that; "Add a new student" creates the
   student record itself and enrolls them in this class in one step, so a
   brand-new student never requires a trip to the Students page first.
   Enrollment also works the other way around: a student's own page has an
