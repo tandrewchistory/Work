@@ -109,5 +109,10 @@ const enrollmentColumns = new Set(db.prepare('PRAGMA table_info(enrollments)').a
 if (enrollmentColumns.has('index_number')) {
   db.exec('ALTER TABLE enrollments DROP COLUMN index_number');
 }
+// The email field was dropped entirely (no longer asked for, shown, or stored) --
+// drop the now-unused column from a database created before this change.
+if (studentColumns.has('email')) {
+  db.exec('ALTER TABLE students DROP COLUMN email');
+}
 
 module.exports = db;

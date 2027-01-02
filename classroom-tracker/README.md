@@ -82,13 +82,13 @@ Optional environment variables:
   version is ever dropped. A handful of spots that need a single plain
   label rather than that bolded mix (seating chips, enrollment search
   results) use `name`, falling back to `full_name` when blank. The
-  Students list is ordered Name, Gender, Form Class, Email, Notes,
+  Students list is ordered Name, Gender, Form Class, Notes,
   alphabetical by name. A class's Roster table leads with Index No. (see
-  below), then Name, Gender, Form Class, Email, Notes, and is sorted
-  differently from the Students list: Female, then Male, then unspecified,
-  alphabetical by name within each group — a teacher's printed class list
-  is conventionally girls-then-boys, so the Roster sorts the same way
-  rather than pure alphabetical. A class's Roster tab has two ways to add
+  below), then Name, Gender, Form Class, Notes, Attendance (see below), and
+  is sorted differently from the Students list: Female, then Male, then
+  unspecified, alphabetical by name within each group — a teacher's printed
+  class list is conventionally girls-then-boys, so the Roster sorts the same
+  way rather than pure alphabetical. A class's Roster tab has two ways to add
   someone: "Enroll a student" is a search bar (matches by name or form
   class, 250ms-debounced in the Node app) rather than a dropdown, since a
   school's whole student body doesn't fit in one — typing shows matching
@@ -109,14 +109,20 @@ Optional environment variables:
   a different index number in two different classes, since each class's
   roster is numbered independently.
 - **attendance** — one record per enrollment per date (present/absent/tardy/excused).
-  A class's Attendance tab only offers the dates it's actually scheduled to meet,
-  restricted to its own semester, with public holidays and cancelled sessions
-  excluded (unlike the Lesson Plans table, which keeps those dates but flags
-  them) — so attendance can't be logged for a day the class doesn't run.
-  A student's own page shows their attendance rate
-  per class — present and tardy both count as having attended, absent and
-  excused don't — as a percentage plus the raw count (e.g. "92% (11/12)"), or
-  "No record yet" before any attendance has been taken.
+  Taken directly from the Roster tab rather than a separate page: an "Attendance
+  for" date picker above the roster table only offers dates the class is
+  actually scheduled to meet, restricted to its own semester, with public
+  holidays and cancelled sessions excluded (unlike the Lesson Plans table,
+  which keeps those dates but flags them) — so attendance can't be logged for
+  a day the class doesn't run. Each roster row gets a status button group and
+  a notes field for the selected date; a student with no record yet for that
+  date defaults to "present" (the common case), so the teacher only has to
+  touch the row of whoever's actually away, tardy, or excused, then
+  "Save attendance" writes every row at once. A student's own page shows
+  their attendance rate per class — present and tardy both count as having
+  attended, absent and excused don't — as a percentage plus the raw count
+  (e.g. "92% (11/12)"), or "No record yet" before any attendance has been
+  taken.
 - **assignments** — belongs to a class
 - **grades** — one score per assignment per enrollment
 - **lessons** — a lesson plan belonging to a class: `date` (optional),
@@ -125,12 +131,14 @@ Optional environment variables:
   slots against the real term calendar, grouped into a collapsible section
   per term (the term containing today is open by default; only the
   term(s) in the class's own semester are shown) — one row per actual
-  scheduled date, pre-filled from any lesson record already saved for that
-  date, with inline Add/Edit/Delete that edits the row in place. Unlike
-  Attendance's date list (below), this one keeps a date that falls on a
-  public holiday rather than dropping it — the row stays, with just the
-  holiday's name shown under the date, since only the teacher knows
-  whether that particular occasion actually cancels the class. Any lesson
+  scheduled date, each showing the session's time range plus its duration
+  (e.g. "7:30am–9:15am (1h 45min)"), pre-filled from any lesson record
+  already saved for that date, with inline Add/Edit/Delete that edits the
+  row in place. Unlike the Roster's attendance date picker (above), this
+  one keeps a date that falls on a public holiday rather than dropping it —
+  the row stays, with just the holiday's name shown under the date, since
+  only the teacher knows whether that particular occasion actually cancels
+  the class. Any lesson
   record whose date doesn't match a scheduled date (logged before a
   semester/slot change, or never given a date) is kept visible rather than
   hidden, in a trailing always-open "Other" section. A "Add a lesson for
@@ -142,8 +150,8 @@ Optional environment variables:
   aren't tied to a real scheduled date to begin with). A cancelled
   session's Lesson Plans row is retained — marked with a "Cancelled"
   badge, so whatever was planned for it isn't lost — but the date itself
-  is dropped from every Schedule view, Attendance's selectable dates, and
-  the .ics export, since the session didn't actually happen.
+  is dropped from every Schedule view, the Roster's selectable attendance
+  dates, and the .ics export, since the session didn't actually happen.
 
 ## Schedule
 
@@ -151,7 +159,7 @@ A "Schedule" tab (alongside Classes and Students) shows every class's
 sessions — resolved from each class's odd/even-week slots against the
 actual calendar — at a glance in four views: Day, Week, Month, and Term.
 It's read-only (click a session to jump to that class) and aggregates
-across *all* classes, unlike the per-class Roster/Attendance/Gradebook tabs.
+across *all* classes, unlike the per-class Roster/Lesson Plans/Seating/Gradebook tabs.
 
 Day view shows the date and its term/week status on the same line, styled
 the same as the date itself. Week view is a horizontal timetable —

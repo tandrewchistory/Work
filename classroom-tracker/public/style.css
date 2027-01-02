@@ -217,6 +217,8 @@ tr.clickable:hover { background: var(--hover-bg); }
 .pill.unset { background: var(--pill-unset-bg); color: var(--text); }
 
 .status-btns { display: flex; gap: 4px; }
+.attendance-cell { min-width: 230px; }
+.attendance-cell input { margin-top: 6px; width: 100%; }
 .status-btns button { padding: 4px 8px; font-size: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--border); }
 .status-btns button.selected.present { background: var(--present); color: #fff; border-color: var(--present); }
 .status-btns button.selected.absent { background: var(--absent); color: #fff; border-color: var(--absent); }

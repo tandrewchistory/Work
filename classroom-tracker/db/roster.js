@@ -8,7 +8,7 @@ const db = require('./index');
 // matches the list as displayed and never goes stale.
 function getClassRoster(classId) {
   const rows = db.prepare(`
-    SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.name, s.form_class, s.gender, s.email, s.notes
+    SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.name, s.form_class, s.gender, s.notes
     FROM enrollments e
     JOIN students s ON s.id = e.student_id
     WHERE e.class_id = ?

@@ -16,7 +16,6 @@ const studentBody = [
   body('full_name').trim().isLength({ min: 1, max: 200 }).withMessage('full_name is required (max 200 chars)'),
   body('name').optional({ values: 'falsy' }).trim().isLength({ max: 100 }).withMessage('name must be 100 characters or fewer'),
   body('form_class').trim().isLength({ min: 1, max: 50 }).withMessage('form_class is required (max 50 chars)'),
-  body('email').optional({ values: 'falsy' }).trim().isEmail().withMessage('email must be valid').isLength({ max: 254 }),
   body('notes').optional({ values: 'falsy' }).trim().isLength({ max: 2000 }),
   body('gender').optional({ values: 'falsy' }).trim().isIn(['M', 'F']).withMessage('gender must be M or F'),
 ];
@@ -36,27 +35,20 @@ router.get('/', query('q').optional().trim().isLength({ max: 200 }), validate, a
   const students = q
     ? db.prepare(`
         SELECT * FROM students
-        WHERE full_name LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR form_class LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\'
+        WHERE full_name LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR form_class LIKE ? ESCAPE '\\'
         ORDER BY full_name COLLATE NOCASE
-      `).all(...Array(4).fill(`%${q.replace(/[%_\\]/g, '\\$&')}%`))
+      `).all(...Array(3).fill(`%${q.replace(/[%_\\]/g, '\\$&')}%`))
     : db.prepare('SELECT * FROM students ORDER BY full_name COLLATE NOCASE').all();
   res.json(students);
 }));
 
 // POST /api/students - create a student
 router.post('/', studentBody, validate, asyncHandler(async (req, res) => {
-  const { full_name, name = '', form_class, email = null, notes = null, gender = null } = req.body;
-  try {
-    const info = db.prepare(
-      'INSERT INTO students (full_name, name, form_class, email, notes, gender) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(full_name, name, form_class, email, notes, gender);
-    res.status(201).json(db.prepare('SELECT * FROM students WHERE id = ?').get(info.lastInsertRowid));
-  } catch (err) {
-    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      return res.status(409).json({ error: 'A student with that email already exists' });
-    }
-    throw err;
-  }
+  const { full_name, name = '', form_class, notes = null, gender = null } = req.body;
+  const info = db.prepare(
+    'INSERT INTO students (full_name, name, form_class, notes, gender) VALUES (?, ?, ?, ?, ?)'
+  ).run(full_name, name, form_class, notes, gender);
+  res.status(201).json(db.prepare('SELECT * FROM students WHERE id = ?').get(info.lastInsertRowid));
 }));
 
 // GET /api/students/:id - student detail with enrolled classes
@@ -93,16 +85,9 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
 router.put('/:id', [idParam, ...studentBody], validate, asyncHandler(async (req, res) => {
   const student = getStudentOr404(req.params.id, res);
   if (!student) return;
-  const { full_name, name = '', form_class, email = null, notes = null, gender = null } = req.body;
-  try {
-    db.prepare('UPDATE students SET full_name = ?, name = ?, form_class = ?, email = ?, notes = ?, gender = ? WHERE id = ?')
-      .run(full_name, name, form_class, email, notes, gender, student.id);
-  } catch (err) {
-    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      return res.status(409).json({ error: 'A student with that email already exists' });
-    }
-    throw err;
-  }
+  const { full_name, name = '', form_class, notes = null, gender = null } = req.body;
+  db.prepare('UPDATE students SET full_name = ?, name = ?, form_class = ?, notes = ?, gender = ? WHERE id = ?')
+    .run(full_name, name, form_class, notes, gender, student.id);
   res.json(db.prepare('SELECT * FROM students WHERE id = ?').get(student.id));
 }));
 

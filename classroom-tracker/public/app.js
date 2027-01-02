@@ -38,6 +38,29 @@ document.getElementById('theme-btn').addEventListener('click', () => {
 const app = document.getElementById('app');
 const STATUSES = ['present', 'absent', 'tardy', 'excused'];
 
+// Every action (Remove, Cancel class, a subtab switch, ...) re-renders by clearing
+// and rebuilding #app from scratch, which -- with no fix -- leaves the browser to
+// clamp the old scroll position to whatever height the new content happens to have,
+// reading as the page randomly "jumping" out from under whoever clicked. Record the
+// scroll position the instant a button is clicked (capture phase, before any click
+// handler runs), then restore it once #app's content has finished changing --
+// debounced so an async render (several DOM mutations in a row, since this app's
+// renders await API calls) only restores once, after the last of them.
+(function preserveScrollAcrossRerenders() {
+  let pendingScrollY = null;
+  let restoreTimer = null;
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('button')) pendingScrollY = window.scrollY;
+  }, true);
+  const observer = new MutationObserver(() => {
+    if (pendingScrollY === null) return;
+    clearTimeout(restoreTimer);
+    const y = pendingScrollY;
+    restoreTimer = setTimeout(() => { window.scrollTo(0, y); pendingScrollY = null; }, 0);
+  });
+  observer.observe(app, { childList: true, subtree: true });
+})();
+
 const DAYS = [
   { code: 'Mon', label: 'Monday' },
   { code: 'Tue', label: 'Tuesday' },
@@ -77,6 +100,19 @@ function addMinutes(hhmm, delta) {
   const [h, m] = hhmm.split(':').map(Number);
   const total = h * 60 + m + delta;
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function toMinutes(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+// "35 min", "1h 10min", "2h" -- however many whole periods a slot spans.
+function formatDuration(time, end) {
+  const mins = toMinutes(end) - toMinutes(time);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (!h) return `${m} min`;
+  return m ? `${h}h ${m}min` : `${h}h`;
 }
 
 function formatSlots(slots) {
@@ -697,8 +733,12 @@ async function renderClassDetail(id, subtab, extra) {
   // "dates" was a separate tab before Lesson Plans absorbed it; keep old links working.
   if (subtab === 'dates') { location.hash = `#/classes/${id}/lessons`; return; }
 
+  // Attendance used to be its own tab; it's now taken per-date from the Roster tab
+  // directly, so an old link to it lands on Roster instead.
+  if (subtab === 'attendance') { location.hash = `#/classes/${id}/roster`; return; }
+
   const subtabs = el('div', { class: 'subtabs' });
-  for (const [key, label] of [['roster', 'Roster'], ['attendance', 'Attendance'], ['gradebook', 'Gradebook'], ['lessons', 'Lesson Plans'], ['seating', 'Seating']]) {
+  for (const [key, label] of [['roster', 'Roster'], ['lessons', 'Lesson Plans'], ['seating', 'Seating'], ['gradebook', 'Gradebook']]) {
     const btn = el('button', { class: key === subtab ? 'active' : '' }, label);
     btn.addEventListener('click', () => { location.hash = `#/classes/${id}/${key}`; });
     subtabs.appendChild(btn);
@@ -708,7 +748,6 @@ async function renderClassDetail(id, subtab, extra) {
   const panel = el('div', { class: 'panel' });
   app.appendChild(panel);
 
-  if (subtab === 'attendance') return renderAttendance(panel, cls);
   if (subtab === 'gradebook') return renderGradebook(panel, cls, id);
   if (subtab === 'lessons') return renderLessons(panel, cls, id);
   if (subtab === 'seating') return renderSeating(panel, cls, id, extra === 'edit');
@@ -912,34 +951,114 @@ function buildSlotPicker(initialSlots = []) {
   return { element, getSlots: () => slots };
 }
 
+// Attendance used to be a separate tab; it's folded in here so a teacher can take
+// attendance for a date right alongside the roster it's for, instead of flipping
+// between two pages with the same student list. A student with no record yet for
+// the chosen date defaults to "present" -- the common case -- so the teacher only
+// has to touch the row of whoever's actually away, tardy, or excused.
 async function renderRoster(panel, cls, classId) {
   panel.appendChild(el('h2', {}, 'Roster'));
+
+  let cancelledDates = new Set();
+  try {
+    cancelledDates = new Set(await api(`/api/classes/${cls.id}/cancellations`));
+  } catch { /* treat as no cancellations if the fetch fails */ }
+  const lessonDates = classLessonDateList(cls, cancelledDates);
+  const today = todayISO();
+  let defaultDate = '';
+  if (lessonDates.length) {
+    const past = lessonDates.filter((d) => d <= today);
+    defaultDate = past.length ? past[past.length - 1] : lessonDates[0];
+  }
+  const dateSelect = el('select', {});
+  if (!lessonDates.length) {
+    dateSelect.appendChild(el('option', { value: '' }, 'No scheduled dates yet'));
+    dateSelect.disabled = true;
+  } else {
+    for (const d of lessonDates) dateSelect.appendChild(el('option', { value: d }, formatDateLong(d)));
+    dateSelect.value = defaultDate;
+  }
+  const saveAttBtn = el('button', { type: 'button' }, 'Save attendance');
+  const attErrBox = el('div', {});
+  const attRow = el('div', { class: 'row' }, [el('div', {}, [el('label', {}, 'Attendance for'), dateSelect])]);
+  if (lessonDates.length) attRow.appendChild(saveAttBtn);
+  panel.append(attRow, attErrBox);
+  if (!lessonDates.length) {
+    panel.appendChild(el('p', { class: 'muted' }, 'Add odd/even week slots for this class under Edit class before taking attendance.'));
+  }
 
   const table = el('table');
   table.appendChild(el('thead', {}, el('tr', {}, [
     el('th', { class: 'index-number-cell' }, 'Index No.'), el('th', {}, 'Name'), el('th', { class: 'gender-cell' }, 'Gender'), el('th', {}, 'Form Class'),
-    el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, ''),
+    el('th', {}, 'Notes'), el('th', {}, 'Attendance'), el('th', {}, ''),
   ])));
   const tbody = el('tbody');
-  for (const s of cls.roster) {
-    const remove = el('button', { class: 'secondary' }, 'Remove');
-    remove.addEventListener('click', async () => {
-      await api(`/api/enrollments/${s.enrollment_id}`, { method: 'DELETE' });
-      renderClassDetail(classId, 'roster');
-    });
-    tbody.appendChild(el('tr', {}, [
-      el('td', { class: 'index-number-cell' }, String(s.index_number)),
-      el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
-      el('td', { class: 'gender-cell' }, genderShortLabel(s.gender)),
-      el('td', { class: 'form-class' }, s.form_class),
-      el('td', {}, s.email || ''),
-      el('td', {}, s.notes || ''),
-      el('td', {}, remove),
-    ]));
-  }
   table.appendChild(tbody);
   panel.appendChild(table);
   if (!cls.roster.length) panel.appendChild(el('p', { class: 'muted' }, 'No students enrolled yet.'));
+
+  // Rebuilds just the table body against the currently-selected date, so switching
+  // dates (or saving) never disturbs the enroll/add-student sections below it.
+  const attendanceRows = [];
+  async function buildTableBody() {
+    clear(tbody);
+    attendanceRows.length = 0;
+    let attendanceByEnrollment = new Map();
+    if (lessonDates.length) {
+      try {
+        const data = await api(`/api/classes/${classId}/attendance?date=${dateSelect.value}`);
+        attendanceByEnrollment = new Map(data.roster.map((r) => [r.enrollment_id, r]));
+      } catch (err) { showError(attErrBox, err); }
+    }
+    for (const s of cls.roster) {
+      const remove = el('button', { class: 'secondary' }, 'Remove');
+      remove.addEventListener('click', async () => {
+        await api(`/api/enrollments/${s.enrollment_id}`, { method: 'DELETE' });
+        renderClassDetail(classId, 'roster');
+      });
+
+      let attendanceCell;
+      if (lessonDates.length) {
+        const rec = attendanceByEnrollment.get(s.enrollment_id);
+        const row = { enrollment_id: s.enrollment_id, status: (rec && rec.status) || 'present', notes: (rec && rec.notes) || '' };
+        attendanceRows.push(row);
+        const btnGroup = el('div', { class: 'status-btns' });
+        for (const status of STATUSES) {
+          const b = el('button', { type: 'button', class: status === row.status ? `selected ${status}` : '' }, status);
+          b.addEventListener('click', () => {
+            row.status = status;
+            btnGroup.querySelectorAll('button').forEach((x) => { x.className = x.textContent === status ? `selected ${status}` : ''; });
+          });
+          btnGroup.appendChild(b);
+        }
+        const notesInput = el('input', { value: row.notes, maxlength: '500', placeholder: 'Attendance notes' });
+        notesInput.addEventListener('input', () => { row.notes = notesInput.value; });
+        attendanceCell = el('td', { class: 'attendance-cell' }, [btnGroup, notesInput]);
+      } else {
+        attendanceCell = el('td', { class: 'muted' }, '\u2014');
+      }
+
+      tbody.appendChild(el('tr', {}, [
+        el('td', { class: 'index-number-cell' }, String(s.index_number)),
+        el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
+        el('td', { class: 'gender-cell' }, genderShortLabel(s.gender)),
+        el('td', { class: 'form-class' }, s.form_class),
+        el('td', {}, s.notes || ''),
+        attendanceCell,
+        el('td', {}, remove),
+      ]));
+    }
+  }
+  await buildTableBody();
+  dateSelect.addEventListener('change', () => { clear(attErrBox); buildTableBody(); });
+  saveAttBtn.addEventListener('click', async () => {
+    clear(attErrBox);
+    try {
+      const records = attendanceRows.map((r) => ({ enrollment_id: r.enrollment_id, status: r.status, notes: r.notes || undefined }));
+      await api(`/api/classes/${classId}/attendance`, { method: 'POST', body: { date: dateSelect.value, records } });
+      attErrBox.appendChild(el('div', { class: 'notice' }, 'Saved.'));
+    } catch (err) { showError(attErrBox, err); }
+  });
 
   panel.appendChild(el('h3', {}, 'Enroll a student'));
   const enrolledIds = new Set(cls.roster.map((s) => s.student_id));
@@ -1010,7 +1129,6 @@ async function renderRoster(panel, cls, classId) {
   const newName = el('input', { placeholder: 'Name (preferred, optional)', maxlength: '100' });
   const newFormClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
   const newGenderSelect = buildGenderSelect();
-  const newEmail = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
   const newSubmit = el('button', { type: 'submit' }, 'Add & enroll');
   const newErr = el('div', {});
   newForm.append(
@@ -1018,7 +1136,6 @@ async function renderRoster(panel, cls, classId) {
     el('div', {}, [el('label', {}, 'Name'), newName]),
     el('div', {}, [el('label', {}, 'Form class'), newFormClass]),
     el('div', {}, [el('label', {}, 'Gender'), newGenderSelect]),
-    el('div', {}, [el('label', {}, 'Email'), newEmail]),
     newSubmit
   );
   panel.append(newForm, newErr);
@@ -1030,7 +1147,7 @@ async function renderRoster(panel, cls, classId) {
         method: 'POST',
         body: {
           full_name: fullName.value, name: newName.value, form_class: newFormClass.value,
-          gender: newGenderSelect.value || undefined, email: newEmail.value || undefined,
+          gender: newGenderSelect.value || undefined,
         },
       });
       await api(`/api/classes/${classId}/enrollments`, { method: 'POST', body: { student_id: student.id } });
@@ -1047,87 +1164,6 @@ function classLessonDateList(cls, cancelledDates) {
     .flatMap((b) => b.dates)
     .filter((d) => !d.holidayName && !d.cancelled)
     .map((d) => d.date);
-}
-
-async function renderAttendance(panel, cls) {
-  panel.appendChild(el('h2', {}, 'Attendance'));
-
-  let cancelledDates = new Set();
-  try {
-    cancelledDates = new Set(await api(`/api/classes/${cls.id}/cancellations`));
-  } catch { /* treat as no cancellations if the fetch fails */ }
-  const lessonDates = classLessonDateList(cls, cancelledDates);
-  const today = todayISO();
-  let defaultDate = '';
-  if (lessonDates.length) {
-    const past = lessonDates.filter((d) => d <= today);
-    defaultDate = past.length ? past[past.length - 1] : lessonDates[0];
-  }
-
-  const dateSelect = el('select', {});
-  if (!lessonDates.length) {
-    dateSelect.appendChild(el('option', { value: '' }, 'No scheduled dates yet'));
-    dateSelect.disabled = true;
-  } else {
-    for (const d of lessonDates) dateSelect.appendChild(el('option', { value: d }, formatDateLong(d)));
-    dateSelect.value = defaultDate;
-  }
-  const row = el('div', { class: 'row' }, [el('div', {}, [el('label', {}, 'Date'), dateSelect])]);
-  panel.appendChild(row);
-  if (!lessonDates.length) {
-    panel.appendChild(el('p', { class: 'muted' }, 'Add odd/even week slots for this class under Edit class before taking attendance.'));
-    return;
-  }
-
-  const tableWrap = el('div');
-  panel.appendChild(tableWrap);
-  const saveBtn = el('button', {}, 'Save attendance');
-  const errBox = el('div', {});
-  panel.append(saveBtn, errBox);
-
-  let currentRoster = [];
-
-  async function loadForDate() {
-    clear(tableWrap);
-    clear(errBox);
-    try {
-      const data = await api(`/api/classes/${cls.id}/attendance?date=${dateSelect.value}`);
-      currentRoster = data.roster;
-      const table = el('table');
-      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Student'), el('th', {}, 'Status'), el('th', {}, 'Notes')])));
-      const tbody = el('tbody');
-      for (const r of currentRoster) {
-        const btnGroup = el('div', { class: 'status-btns' });
-        for (const status of STATUSES) {
-          const b = el('button', { type: 'button', class: status === r.status ? `selected ${status}` : '' }, status);
-          b.addEventListener('click', () => {
-            r.status = status;
-            btnGroup.querySelectorAll('button').forEach((x) => { x.className = x.textContent === status ? `selected ${status}` : ''; });
-          });
-          btnGroup.appendChild(b);
-        }
-        const notesInput = el('input', { value: r.notes || '', maxlength: '500' });
-        notesInput.addEventListener('input', () => { r.notes = notesInput.value; });
-        tbody.appendChild(el('tr', {}, [el('td', {}, studentLink(formatStudentNameNodes(r), r.student_id)), el('td', {}, btnGroup), el('td', {}, notesInput)]));
-      }
-      table.appendChild(tbody);
-      tableWrap.appendChild(table);
-      if (!currentRoster.length) tableWrap.appendChild(el('p', { class: 'muted' }, 'No students enrolled in this class yet.'));
-    } catch (err) { showError(errBox, err); }
-  }
-
-  dateSelect.addEventListener('change', loadForDate);
-  saveBtn.addEventListener('click', async () => {
-    clear(errBox);
-    const records = currentRoster.filter((r) => r.status).map((r) => ({ enrollment_id: r.enrollment_id, status: r.status, notes: r.notes || undefined }));
-    if (!records.length) { showError(errBox, new Error('Mark at least one status before saving.')); return; }
-    try {
-      await api(`/api/classes/${cls.id}/attendance`, { method: 'POST', body: { date: dateSelect.value, records } });
-      loadForDate();
-    } catch (err) { showError(errBox, err); }
-  });
-
-  await loadForDate();
 }
 
 async function renderGradebook(panel, cls, classId) {
@@ -1313,7 +1349,7 @@ function buildLessonRow({ classId, date, time, end, lesson, editableDate, holida
   const tr = el('tr');
   function dateLabel() {
     if (!date) return 'No date';
-    return time ? `${formatDateLong(date)}, ${formatTime(time)}–${formatTime(end)}` : formatDateLong(date);
+    return time ? `${formatDateLong(date)}, ${formatTime(time)}–${formatTime(end)} (${formatDuration(time, end)})` : formatDateLong(date);
   }
   function dateCell() {
     return el('td', {}, [
@@ -2038,14 +2074,12 @@ async function renderStudentsList() {
   const name = el('input', { placeholder: 'Name (preferred, optional)', maxlength: '100' });
   const formClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
   const genderSelect = buildGenderSelect();
-  const email = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
   const submit = el('button', { type: 'submit' }, 'Add student');
   form.append(
     el('div', {}, [el('label', {}, 'Full name'), fullName]),
     el('div', {}, [el('label', {}, 'Name'), name]),
     el('div', {}, [el('label', {}, 'Form class'), formClass]),
     el('div', {}, [el('label', {}, 'Gender'), genderSelect]),
-    el('div', {}, [el('label', {}, 'Email'), email]),
     submit
   );
   const errBox = el('div', {});
@@ -2055,7 +2089,7 @@ async function renderStudentsList() {
     try {
       await api('/api/students', {
         method: 'POST',
-        body: { full_name: fullName.value, name: name.value, form_class: formClass.value, gender: genderSelect.value || undefined, email: email.value || undefined },
+        body: { full_name: fullName.value, name: name.value, form_class: formClass.value, gender: genderSelect.value || undefined },
       });
       renderStudentsList();
     } catch (err) { showError(errBox, err); }
@@ -2075,7 +2109,7 @@ async function renderStudentsList() {
         return;
       }
       const table = el('table');
-      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', { class: 'gender-cell' }, 'Gender'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
+      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', { class: 'gender-cell' }, 'Gender'), el('th', {}, 'Form Class'), el('th', {}, 'Notes'), el('th', {}, '')])));
       const tbody = el('tbody');
       for (const s of students) {
         const del = el('button', { class: 'danger' }, 'Delete');
@@ -2089,7 +2123,6 @@ async function renderStudentsList() {
           el('td', {}, studentLink(formatStudentNameNodes(s), s.id)),
           el('td', { class: 'gender-cell' }, genderShortLabel(s.gender)),
           el('td', { class: 'form-class' }, s.form_class),
-          el('td', {}, s.email || ''),
           el('td', {}, s.notes || ''),
           el('td', {}, del),
         ]);
@@ -2138,7 +2171,6 @@ async function renderStudentView(panel, id, student) {
     el('span', {}, ['Form class ', el('strong', {}, student.form_class)]),
     el('span', {}, ['Gender ', el('strong', {}, genderLabel(student.gender))]),
   ]));
-  if (student.email) panel.appendChild(el('p', { class: 'muted' }, student.email));
   if (student.notes) panel.appendChild(el('p', {}, student.notes));
 
   panel.appendChild(el('h3', {}, 'Enrolled classes'));
@@ -2203,7 +2235,6 @@ function renderStudentEdit(panel, id, student) {
   const name = el('input', { value: student.name, maxlength: '100', placeholder: '(optional)' });
   const formClass = el('input', { value: student.form_class, required: 'true', maxlength: '50' });
   const genderSelect = buildGenderSelect(student.gender);
-  const email = el('input', { type: 'email', value: student.email || '', maxlength: '254' });
   const notes = el('textarea', { maxlength: '2000' }, student.notes || '');
 
   form.append(
@@ -2211,7 +2242,6 @@ function renderStudentEdit(panel, id, student) {
     el('div', {}, [el('label', {}, 'Name'), name]),
     el('div', {}, [el('label', {}, 'Form class'), formClass]),
     el('div', {}, [el('label', {}, 'Gender'), genderSelect]),
-    el('div', {}, [el('label', {}, 'Email'), email]),
     el('div', { style: 'flex-basis:100%' }, [el('label', {}, 'Notes'), notes])
   );
 
@@ -2229,7 +2259,7 @@ function renderStudentEdit(panel, id, student) {
         method: 'PUT',
         body: {
           full_name: fullName.value, name: name.value, form_class: formClass.value, gender: genderSelect.value || undefined,
-          email: email.value || undefined, notes: notes.value || undefined,
+          notes: notes.value || undefined,
         },
       });
       const refreshed = await api(`/api/students/${id}`);
