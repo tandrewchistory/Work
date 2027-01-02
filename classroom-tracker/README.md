@@ -118,11 +118,18 @@ Optional environment variables:
   a notes field for the selected date; a student with no record yet for that
   date defaults to "present" (the common case), so the teacher only has to
   touch the row of whoever's actually away, tardy, or excused, then
-  "Save attendance" writes every row at once. A student's own page shows
-  their attendance rate per class — present and tardy both count as having
-  attended, absent and excused don't — as a percentage plus the raw count
-  (e.g. "92% (11/12)"), or "No record yet" before any attendance has been
-  taken.
+  "Save attendance" writes every row at once. A "Reset attendance" button next
+  to it clears every saved mark for the selected date back to unmarked (with a
+  confirmation first, since it's destructive) — for when a day's marks were
+  entered wrong and starting over is simpler than fixing each row by hand; it
+  only touches the one date showing, not the class's attendance history as a
+  whole. A student's own page shows their attendance rate per class — present
+  and tardy both count as having attended, absent and excused don't — as a
+  percentage plus the raw count (e.g. "92% (11/12)"), or "No record yet"
+  before any attendance has been taken. A record from a date whose session
+  has since been marked cancelled doesn't count towards this rate either,
+  even if it was saved before the cancellation — the class didn't actually
+  happen that day, whatever was marked beforehand.
 - **assignments** — belongs to a class
 - **grades** — one score per assignment per enrollment
 - **lessons** — a lesson plan belonging to a class: `date` (optional),

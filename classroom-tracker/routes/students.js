@@ -64,11 +64,19 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
   `).all(student.id);
   // Present and tardy both count as having attended (tardy still means they showed
   // up), absent and excused don't; `rate` is null while nothing's been marked yet.
-  const attendanceStmt = db.prepare('SELECT status, COUNT(*) AS n FROM attendance WHERE enrollment_id = ? GROUP BY status');
+  // A record left over from before its session was cancelled doesn't count either --
+  // the class didn't actually happen that day, whatever was marked beforehand.
+  const attendanceStmt = db.prepare(`
+    SELECT a.status, COUNT(*) AS n
+    FROM attendance a
+    WHERE a.enrollment_id = ?
+      AND NOT EXISTS (SELECT 1 FROM cancellations c WHERE c.class_id = ? AND c.date = a.date)
+    GROUP BY a.status
+  `);
   for (const c of classes) {
     const counts = { present: 0, absent: 0, tardy: 0, excused: 0 };
     let total = 0;
-    for (const row of attendanceStmt.all(c.enrollment_id)) {
+    for (const row of attendanceStmt.all(c.enrollment_id, c.id)) {
       counts[row.status] = row.n;
       total += row.n;
     }

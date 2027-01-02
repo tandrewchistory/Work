@@ -1021,9 +1021,13 @@ function optionalDate(value) {
 
 // A student's attendance rate for one enrollment: present and tardy both count as
 // having attended (tardy still means they showed up), absent and excused don't.
-// `null` while nothing has been marked yet, rather than a misleading 0%.
-function attendanceSummary(enrollmentId) {
-  const records = state.attendance.filter((a) => a.enrollment_id === enrollmentId);
+// `null` while nothing has been marked yet, rather than a misleading 0%. A record
+// left over from before its session was cancelled doesn't count either -- the
+// class didn't actually happen that day, whatever was marked beforehand.
+function attendanceSummary(enrollmentId, classId) {
+  const records = state.attendance
+    .filter((a) => a.enrollment_id === enrollmentId)
+    .filter((a) => !Store.isCancelled(classId, a.date));
   const counts = { present: 0, absent: 0, tardy: 0, excused: 0 };
   for (const r of records) counts[r.status] = (counts[r.status] || 0) + 1;
   const total = records.length;
@@ -1326,7 +1330,7 @@ const Store = {
         const rosterRow = Store.getClass(c.id).roster.find((r) => r.student_id === id);
         return {
           id: c.id, name: c.name, subject: c.subject, venue: c.venue, enrollment_id: e.id,
-          index_number: rosterRow ? rosterRow.index_number : null, attendance: attendanceSummary(e.id),
+          index_number: rosterRow ? rosterRow.index_number : null, attendance: attendanceSummary(e.id, c.id),
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -1408,6 +1412,16 @@ const Store = {
         state.attendance.push({ id: nextId(state.attendance), enrollment_id: r.enrollment_id, date, status: r.status, notes: optionalText(r.notes, 500) });
       }
     }
+    persist();
+  },
+  // Clears every saved attendance record for this class on this date, so the
+  // roster goes back to its unmarked default (everyone "present", no notes)
+  // rather than whatever was saved before -- for when a day's marks were
+  // entered wrong and starting over is simpler than fixing each row.
+  resetAttendance(classId, date) {
+    if (!DATE_RE.test(date)) throw new Error('Date must be YYYY-MM-DD');
+    const validIds = new Set(state.enrollments.filter((e) => e.class_id === classId).map((e) => e.id));
+    state.attendance = state.attendance.filter((a) => !(validIds.has(a.enrollment_id) && a.date === date));
     persist();
   },
 
@@ -2015,9 +2029,10 @@ function renderRoster(panel, cls, classId) {
     dateSelect.value = defaultDate;
   }
   const saveAttBtn = el('button', { type: 'button' }, 'Save attendance');
+  const resetAttBtn = el('button', { type: 'button', class: 'secondary' }, 'Reset attendance');
   const attErrBox = el('div', {});
   const attRow = el('div', { class: 'row' }, [el('div', {}, [el('label', {}, 'Attendance for'), dateSelect])]);
-  if (lessonDates.length) attRow.appendChild(saveAttBtn);
+  if (lessonDates.length) attRow.append(saveAttBtn, resetAttBtn);
   panel.append(attRow, attErrBox);
   if (!lessonDates.length) {
     panel.appendChild(el('p', { class: 'muted' }, 'Add odd/even week slots for this class under Edit class before taking attendance.'));
@@ -2086,6 +2101,15 @@ function renderRoster(panel, cls, classId) {
       const records = attendanceRows.map((r) => ({ enrollment_id: r.enrollment_id, status: r.status, notes: r.notes || undefined }));
       Store.saveAttendance(classId, dateSelect.value, records);
       attErrBox.appendChild(el('div', { class: 'notice' }, 'Saved.'));
+    } catch (err) { showError(attErrBox, err); }
+  });
+  resetAttBtn.addEventListener('click', () => {
+    if (!confirm(`Reset attendance for ${formatDateLong(dateSelect.value)}? This clears every saved mark for this date back to unmarked.`)) return;
+    clear(attErrBox);
+    try {
+      Store.resetAttendance(classId, dateSelect.value);
+      buildTableBody();
+      attErrBox.appendChild(el('div', { class: 'notice' }, 'Reset.'));
     } catch (err) { showError(attErrBox, err); }
   });
 

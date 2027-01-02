@@ -88,6 +88,34 @@ router.post('/classes/:id/attendance', [
   res.json({ class: cls, date, roster: rows });
 }));
 
+// DELETE /api/classes/:id/attendance?date=YYYY-MM-DD - clear every saved attendance
+// record for this class on this date, back to its unmarked default.
+router.delete('/classes/:id/attendance', [
+  param('id').isInt({ min: 1 }).toInt(),
+  dateField(query),
+], validate, asyncHandler(async (req, res) => {
+  const cls = db.prepare('SELECT * FROM classes WHERE id = ?').get(req.params.id);
+  if (!cls) return res.status(404).json({ error: 'Class not found' });
+
+  db.prepare(`
+    DELETE FROM attendance
+    WHERE date = ?
+      AND enrollment_id IN (SELECT id FROM enrollments WHERE class_id = ?)
+  `).run(req.query.date, cls.id);
+
+  const rows = db.prepare(`
+    SELECT e.id AS enrollment_id, s.id AS student_id, s.name, s.full_name,
+           a.status, a.notes
+    FROM enrollments e
+    JOIN students s ON s.id = e.student_id
+    LEFT JOIN attendance a ON a.enrollment_id = e.id AND a.date = ?
+    WHERE e.class_id = ?
+    ORDER BY s.full_name COLLATE NOCASE
+  `).all(req.query.date, cls.id);
+
+  res.json({ class: cls, date: req.query.date, roster: rows });
+}));
+
 // GET /api/enrollments/:id/attendance - full attendance history for one student in one class
 router.get('/enrollments/:id/attendance', param('id').isInt({ min: 1 }).toInt(), validate, asyncHandler(async (req, res) => {
   const enrollment = db.prepare('SELECT * FROM enrollments WHERE id = ?').get(req.params.id);

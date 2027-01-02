@@ -979,9 +979,10 @@ async function renderRoster(panel, cls, classId) {
     dateSelect.value = defaultDate;
   }
   const saveAttBtn = el('button', { type: 'button' }, 'Save attendance');
+  const resetAttBtn = el('button', { type: 'button', class: 'secondary' }, 'Reset attendance');
   const attErrBox = el('div', {});
   const attRow = el('div', { class: 'row' }, [el('div', {}, [el('label', {}, 'Attendance for'), dateSelect])]);
-  if (lessonDates.length) attRow.appendChild(saveAttBtn);
+  if (lessonDates.length) attRow.append(saveAttBtn, resetAttBtn);
   panel.append(attRow, attErrBox);
   if (!lessonDates.length) {
     panel.appendChild(el('p', { class: 'muted' }, 'Add odd/even week slots for this class under Edit class before taking attendance.'));
@@ -1057,6 +1058,15 @@ async function renderRoster(panel, cls, classId) {
       const records = attendanceRows.map((r) => ({ enrollment_id: r.enrollment_id, status: r.status, notes: r.notes || undefined }));
       await api(`/api/classes/${classId}/attendance`, { method: 'POST', body: { date: dateSelect.value, records } });
       attErrBox.appendChild(el('div', { class: 'notice' }, 'Saved.'));
+    } catch (err) { showError(attErrBox, err); }
+  });
+  resetAttBtn.addEventListener('click', async () => {
+    if (!confirm(`Reset attendance for ${formatDateLong(dateSelect.value)}? This clears every saved mark for this date back to unmarked.`)) return;
+    clear(attErrBox);
+    try {
+      await api(`/api/classes/${classId}/attendance?date=${dateSelect.value}`, { method: 'DELETE' });
+      await buildTableBody();
+      attErrBox.appendChild(el('div', { class: 'notice' }, 'Reset.'));
     } catch (err) { showError(attErrBox, err); }
   });
 
