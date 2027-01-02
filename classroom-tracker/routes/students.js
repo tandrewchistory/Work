@@ -4,6 +4,7 @@ const express = require('express');
 const { body, param, query } = require('express-validator');
 const db = require('../db');
 const { unseatStudentFromClass } = require('../db/seating');
+const { getClassRoster } = require('../db/roster');
 const validate = require('../middleware/validate');
 const asyncHandler = require('../middleware/asyncHandler');
 
@@ -63,7 +64,7 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
   const student = getStudentOr404(req.params.id, res);
   if (!student) return;
   const classes = db.prepare(`
-    SELECT c.id, c.name, c.subject, c.venue, e.id AS enrollment_id, e.index_number
+    SELECT c.id, c.name, c.subject, c.venue, e.id AS enrollment_id
     FROM enrollments e
     JOIN classes c ON c.id = e.class_id
     WHERE e.student_id = ?
@@ -80,6 +81,10 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
       total += row.n;
     }
     c.attendance = { ...counts, total, rate: total ? (counts.present + counts.tardy) / total : null };
+    // Index number is this student's position in that class's own sorted roster, not
+    // a value stored against the student -- look it up the same way the Roster page does.
+    const rosterRow = getClassRoster(c.id).find((r) => r.student_id === student.id);
+    c.index_number = rosterRow ? rosterRow.index_number : null;
   }
   res.json({ ...student, classes });
 }));

@@ -12,6 +12,7 @@
   --present: #2f9e44;
   --present-soft: #e9f7ec;
   --absent: #d64545;
+  --absent-soft: #fbeae9;
   --tardy: #e08e0b;
   --tardy-soft: #fdf2e0;
   --excused: #6b7280;
@@ -36,6 +37,7 @@
     --present: #57b06e;
     --present-soft: #16261b;
     --absent: #e2827c;
+    --absent-soft: #3a2220;
     --tardy: #dda352;
     --tardy-soft: #2a2013;
     --excused: #97a1b8;
@@ -59,6 +61,7 @@
   --present: #57b06e;
   --present-soft: #16261b;
   --absent: #e2827c;
+  --absent-soft: #3a2220;
   --tardy: #dda352;
   --tardy-soft: #2a2013;
   --excused: #97a1b8;
@@ -251,7 +254,15 @@ td.form-class { color: var(--muted); font-size: 13px; }
   padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
 }
 .enroll-search-row-label { font-size: 13.5px; }
-.index-number-input { width: 64px; text-align: center; }
+.lesson-holiday-note { font-size: 11px; color: var(--tardy); margin-top: 2px; }
+.lesson-cancelled-badge {
+  display: inline-block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em;
+  font-weight: 600; color: var(--absent); background: var(--absent-soft); border-radius: 999px;
+  padding: 1px 8px; margin-top: 3px;
+}
+.session-card-holiday { border: 1px solid var(--tardy); background: var(--tardy-soft); }
+.session-card-holiday-note { font-size: 11.5px; color: var(--tardy); margin-top: 2px; }
+.month-cell-session-holiday { color: var(--tardy); font-weight: 600; }
 .lesson-term { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; overflow: hidden; }
 .lesson-term > summary {
   cursor: pointer; padding: 12px 16px; background: var(--panel); list-style: none;

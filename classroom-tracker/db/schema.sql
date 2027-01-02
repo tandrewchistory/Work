@@ -31,20 +31,34 @@ CREATE TABLE IF NOT EXISTS students (
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
--- A student can be enrolled in many classes; a class has many students. `index_number`
--- is that student's register/index number within this one class's roster -- separate
--- per enrollment, since two classes can number rosters differently (or not at all).
+-- A student can be enrolled in many classes; a class has many students. A roster's
+-- index (register) number isn't stored here -- it's just each row's position in the
+-- class's own sorted roster, computed at query time (see db/roster.js).
 CREATE TABLE IF NOT EXISTS enrollments (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   class_id      INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
   student_id    INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  index_number  TEXT CHECK (index_number IS NULL OR length(index_number) <= 20),
   created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   UNIQUE (class_id, student_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_enrollments_class ON enrollments(class_id);
 CREATE INDEX IF NOT EXISTS idx_enrollments_student ON enrollments(student_id);
+
+-- A session the teacher has explicitly cancelled (a holiday, a school event, being
+-- away, ...). It's kept distinct from lessons: the Lesson Plans row for that date
+-- stays (marked "Cancelled") so whatever was planned isn't lost, but the date is
+-- dropped from every schedule view, Attendance's selectable dates, and the .ics
+-- export, since the session didn't actually happen.
+CREATE TABLE IF NOT EXISTS cancellations (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  class_id    INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  date        TEXT NOT NULL CHECK (date LIKE '____-__-__'),
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (class_id, date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cancellations_class ON cancellations(class_id);
 
 -- One attendance record per enrollment per calendar date.
 CREATE TABLE IF NOT EXISTS attendance (

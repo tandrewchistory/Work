@@ -94,15 +94,17 @@ if (studentsTableRow && studentsTableRow.sql.includes('length(trim(name)) > 0'))
   db.pragma('foreign_keys = ON');
 }
 
-// Same retroactive-column pattern as the classes table above, for the gender and
-// index-number fields added after this database may already have been created.
+// Same retroactive-column pattern as the classes table above, for the gender field
+// added after this database may already have been created.
 const studentColumns = new Set(db.prepare('PRAGMA table_info(students)').all().map((c) => c.name));
 if (!studentColumns.has('gender')) {
   db.exec("ALTER TABLE students ADD COLUMN gender TEXT CHECK (gender IS NULL OR gender IN ('M', 'F'))");
 }
+// A database created while enrollments.index_number was still a stored, manually-edited
+// field (rather than a computed roster position) carries a now-unused column -- drop it.
 const enrollmentColumns = new Set(db.prepare('PRAGMA table_info(enrollments)').all().map((c) => c.name));
-if (!enrollmentColumns.has('index_number')) {
-  db.exec('ALTER TABLE enrollments ADD COLUMN index_number TEXT CHECK (index_number IS NULL OR length(index_number) <= 20)');
+if (enrollmentColumns.has('index_number')) {
+  db.exec('ALTER TABLE enrollments DROP COLUMN index_number');
 }
 
 module.exports = db;

@@ -78,9 +78,9 @@ Optional environment variables:
   Students list is ordered Name, Gender, Form Class, Email, Notes,
   alphabetical by name. A class's Roster table leads with Index No. (see
   below), then Name, Gender, Form Class, Email, Notes, and is sorted
-  differently from the Students list: Male, then Female, then unspecified,
+  differently from the Students list: Female, then Male, then unspecified,
   alphabetical by name within each group — a teacher's printed class list
-  is conventionally boys-then-girls, so the Roster sorts the same way
+  is conventionally girls-then-boys, so the Roster sorts the same way
   rather than pure alphabetical. A class's Roster tab has two ways to add
   someone: "Enroll a student" is a search bar (matches by name or form
   class, 250ms-debounced in the Node app) rather than a dropdown, since a
@@ -93,17 +93,20 @@ Optional environment variables:
   around: a student's own page has an "Enroll in a class" picker, for
   adding them to a class without leaving their profile.
 - **enrollments** — join table linking a student to a class (a student can be
-  enrolled in multiple classes). Also carries `index_number`: that
-  student's register/index number within this one class's roster,
-  editable inline (a small text field) on both the class's Roster table
-  and the student's own "Enrolled classes" table. It's per enrollment, not
-  per student, since two classes can number their rosters differently (or
-  not at all) — there's no single "the" index number for a student.
+  enrolled in multiple classes). Its "Index No." (shown on both the
+  class's Roster table and the student's own "Enrolled classes" table)
+  isn't stored data — it's just that row's position in the class's
+  sorted roster (Female, then Male, then unspecified, alphabetical within
+  each group), computed fresh on every read. That means it's always in
+  sync with the roster as currently sorted, and the same student can show
+  a different index number in two different classes, since each class's
+  roster is numbered independently.
 - **attendance** — one record per enrollment per date (present/absent/tardy/excused).
-  A class's Attendance tab only offers the dates it's actually scheduled to meet
-  (resolved the same way as its "Lesson Plans" tab, restricted to its own
-  semester) rather than any arbitrary date, so attendance can't be logged for a
-  day the class doesn't run. A student's own page shows their attendance rate
+  A class's Attendance tab only offers the dates it's actually scheduled to meet,
+  restricted to its own semester, with public holidays and cancelled sessions
+  excluded (unlike the Lesson Plans table, which keeps those dates but flags
+  them) — so attendance can't be logged for a day the class doesn't run.
+  A student's own page shows their attendance rate
   per class — present and tardy both count as having attended, absent and
   excused don't — as a percentage plus the raw count (e.g. "92% (11/12)"), or
   "No record yet" before any attendance has been taken.
@@ -112,16 +115,28 @@ Optional environment variables:
 - **lessons** — a lesson plan belonging to a class: `date` (optional),
   `topic` (required), `objectives`, `resources`, and `notes`. The class's
   "Lesson Plans" tab is a single table resolving the class's odd/even-week
-  slots against the real term calendar (the same resolution the Attendance
-  tab uses), grouped into a collapsible section per term (the term
-  containing today is open by default; only the term(s) in the class's own
-  semester are shown) — one row per actual scheduled date, pre-filled from
-  any lesson record already saved for that date, with inline Add/Edit/Delete
-  that edits the row in place. Any lesson record whose date doesn't match a
-  scheduled date (logged before a semester/slot change, or never given a
-  date) is kept visible rather than hidden, in a trailing always-open
-  "Other" section. A "Add a lesson for another date" form at the bottom
-  covers anything off-schedule.
+  slots against the real term calendar, grouped into a collapsible section
+  per term (the term containing today is open by default; only the
+  term(s) in the class's own semester are shown) — one row per actual
+  scheduled date, pre-filled from any lesson record already saved for that
+  date, with inline Add/Edit/Delete that edits the row in place. Unlike
+  Attendance's date list (below), this one keeps a date that falls on a
+  public holiday rather than dropping it — the row stays, with just the
+  holiday's name shown under the date, since only the teacher knows
+  whether that particular occasion actually cancels the class. Any lesson
+  record whose date doesn't match a scheduled date (logged before a
+  semester/slot change, or never given a date) is kept visible rather than
+  hidden, in a trailing always-open "Other" section. A "Add a lesson for
+  another date" form at the bottom covers anything off-schedule.
+- **cancellations** — a session a teacher has explicitly cancelled (a
+  holiday, a school event, being away, ...), identified by `class_id` +
+  `date`. Toggled from a "Cancel class" / "Reinstate" button on each
+  scheduled row of the Lesson Plans table (not on "Other" rows, which
+  aren't tied to a real scheduled date to begin with). A cancelled
+  session's Lesson Plans row is retained — marked with a "Cancelled"
+  badge, so whatever was planned for it isn't lost — but the date itself
+  is dropped from every Schedule view, Attendance's selectable dates, and
+  the .ics export, since the session didn't actually happen.
 
 ## Schedule
 
@@ -146,6 +161,16 @@ showing each row's term number and week number (e.g. "T1" / "Wk 1") —
 click it to open that week in Week view. Each day cell lists its actual
 sessions (time and class name, one line per session) rather than just a
 dot and a bare count.
+
+Day and Month view both keep a session that falls on a public holiday
+rather than dropping it — it's shown highlighted (an amber border/tint,
+plus the holiday's name) so the teacher can see at a glance which of
+that day's classes might be cancelled, since only they know which
+observances actually do that for their school. Week view still excludes
+it, matching the rest of that view's policy of leaving a plain school
+day's own status blank. A session the teacher has explicitly cancelled
+(see "cancellations" above) is dropped from all three views outright,
+since that one is no longer a maybe.
 
 The term calendar (`TERMS_2027`, `VACATIONS_2027`, `SCHOOL_HOLIDAYS_2027`
 in `public/app.js`) is the 2027 Secondary School calendar from MOE's

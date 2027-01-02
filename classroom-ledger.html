@@ -253,7 +253,15 @@ td.form-class, td.slot-cell { font-family: "IBM Plex Mono", monospace; font-size
   padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
 }
 .enroll-search-row-label { font-size: 13.5px; }
-.index-number-input { width: 64px; text-align: center; }
+.lesson-holiday-note { font-size: 11px; color: var(--tardy); margin-top: 2px; }
+.lesson-cancelled-badge {
+  display: inline-block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em;
+  font-weight: 600; color: var(--absent); background: var(--absent-soft); border-radius: 999px;
+  padding: 1px 8px; margin-top: 3px;
+}
+.session-card-holiday { border: 1px solid var(--tardy); background: var(--tardy-soft); }
+.session-card-holiday-note { font-size: 11.5px; color: var(--tardy); margin-top: 2px; }
+.month-cell-session-holiday { color: var(--tardy); font-weight: 600; }
 .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .lesson-term { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; overflow: hidden; }
 .lesson-term > summary {
@@ -711,6 +719,7 @@ function sessionsForDayInfo(info, iso) {
   const sessions = [];
   for (const cls of state.classes) {
     if (termSemester(info.term) !== (cls.semester || 1)) continue;
+    if (Store.isCancelled(cls.id, iso)) continue;
     for (const slot of (cls[field] || [])) {
       if (slot.day === info.dow) {
         sessions.push({ classId: cls.id, className: cls.name, subject: cls.subject, venue: cls.venue, time: slot.time, end: slot.end, color: classColorHex(cls) });
@@ -803,7 +812,7 @@ function buildSemesterICS(semester) {
 }
 
 function emptyState() {
-  return { classes: [], students: [], enrollments: [], attendance: [], assignments: [], grades: [], lessons: [] };
+  return { classes: [], students: [], enrollments: [], attendance: [], assignments: [], grades: [], lessons: [], cancellations: [] };
 }
 
 // Fills in doors/teacherSide on a layout saved before room furniture existed, so
@@ -834,10 +843,10 @@ function genderLabel(value) {
 function genderShortLabel(value) {
   return value === 'M' || value === 'F' ? genderLabel(value) : '';
 }
-// Roster rows sort by gender (Male, then Female, then unspecified) before alphabetical
-// name, so a class list reads as a conventional boys-then-girls register.
+// Roster rows sort by gender (Female, then Male, then unspecified) before alphabetical
+// name.
 function genderSortKey(value) {
-  return value === 'M' ? 0 : value === 'F' ? 1 : 2;
+  return value === 'F' ? 0 : value === 'M' ? 1 : 2;
 }
 
 // Typical MOE Secondary School subjects. "Other" is kept as a catch-all so an
@@ -1020,16 +1029,19 @@ const Store = {
   getClass(id) {
     const cls = state.classes.find((c) => c.id === id);
     if (!cls) return null;
+    // Index number isn't stored data -- it's just this row's position in the sorted
+    // roster, so it always matches the list as displayed and never goes stale.
     const roster = state.enrollments
       .filter((e) => e.class_id === id)
       .map((e) => {
         const s = state.students.find((s) => s.id === e.student_id);
         return {
-          enrollment_id: e.id, student_id: s.id, index_number: e.index_number,
+          enrollment_id: e.id, student_id: s.id,
           full_name: s.full_name, name: s.name, form_class: s.form_class, gender: s.gender, email: s.email, notes: s.notes,
         };
       })
-      .sort((a, b) => genderSortKey(a.gender) - genderSortKey(b.gender) || a.full_name.localeCompare(b.full_name));
+      .sort((a, b) => genderSortKey(a.gender) - genderSortKey(b.gender) || a.full_name.localeCompare(b.full_name))
+      .map((s, i) => ({ ...s, index_number: i + 1 }));
     return { ...cls, roster };
   },
   updateClass(id, { level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots }) {
@@ -1062,6 +1074,7 @@ const Store = {
     state.assignments = state.assignments.filter((a) => a.class_id !== id);
     state.enrollments = state.enrollments.filter((e) => e.class_id !== id);
     state.lessons = state.lessons.filter((l) => l.class_id !== id);
+    state.cancellations = state.cancellations.filter((c) => c.class_id !== id);
     state.classes = state.classes.filter((c) => c.id !== id);
     persist();
   },
@@ -1279,7 +1292,14 @@ const Store = {
       .filter((e) => e.student_id === id)
       .map((e) => {
         const c = state.classes.find((c) => c.id === e.class_id);
-        return { id: c.id, name: c.name, subject: c.subject, venue: c.venue, enrollment_id: e.id, index_number: e.index_number, attendance: attendanceSummary(e.id) };
+        // Index number is this student's position in that class's own sorted roster,
+        // not a value stored against the student -- look it up the same way the
+        // Roster table computes it.
+        const rosterRow = Store.getClass(c.id).roster.find((r) => r.student_id === id);
+        return {
+          id: c.id, name: c.name, subject: c.subject, venue: c.venue, enrollment_id: e.id,
+          index_number: rosterRow ? rosterRow.index_number : null, attendance: attendanceSummary(e.id),
+        };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
     return { ...student, classes };
@@ -1302,18 +1322,8 @@ const Store = {
     if (state.enrollments.some((e) => e.class_id === classId && e.student_id === studentId)) {
       throw new Error('Student already enrolled in this class');
     }
-    const enrollment = { id: nextId(state.enrollments), class_id: classId, student_id: studentId, index_number: null, created_at: new Date().toISOString() };
+    const enrollment = { id: nextId(state.enrollments), class_id: classId, student_id: studentId, created_at: new Date().toISOString() };
     state.enrollments.push(enrollment);
-    persist();
-    return enrollment;
-  },
-  // A student's register/index number within this one class's roster -- independent
-  // of any other class they're enrolled in, since two classes can number rosters
-  // differently (or not at all).
-  updateEnrollmentIndexNumber(enrollmentId, indexNumber) {
-    const enrollment = state.enrollments.find((e) => e.id === enrollmentId);
-    if (!enrollment) throw new Error('Enrollment not found');
-    enrollment.index_number = optionalText(indexNumber, 20);
     persist();
     return enrollment;
   },
@@ -1323,6 +1333,25 @@ const Store = {
     state.grades = state.grades.filter((g) => g.enrollment_id !== enrollmentId);
     state.enrollments = state.enrollments.filter((e) => e.id !== enrollmentId);
     if (enrollment) Store.unseatStudentFromClass(enrollment.class_id, enrollment.student_id);
+    persist();
+  },
+
+  /* ---- cancellations ---- */
+  // A cancelled session is still a real calendar slot (it keeps its Lesson Plans row,
+  // marked "Cancelled", so whatever was planned isn't lost) but is dropped from every
+  // schedule view, Attendance's selectable dates, and the .ics export, since it didn't
+  // actually happen.
+  isCancelled(classId, date) {
+    return state.cancellations.some((c) => c.class_id === classId && c.date === date);
+  },
+  cancelSession(classId, date) {
+    if (!DATE_RE.test(date)) throw new Error('Date must be YYYY-MM-DD');
+    if (Store.isCancelled(classId, date)) return;
+    state.cancellations.push({ id: nextId(state.cancellations), class_id: classId, date });
+    persist();
+  },
+  restoreSession(classId, date) {
+    state.cancellations = state.cancellations.filter((c) => !(c.class_id === classId && c.date === date));
     persist();
   },
 
@@ -1815,6 +1844,12 @@ function renderClassDetail(id, subtab, extra) {
 // Every actual calendar date this class meets, grouped by term -- resolved from its
 // odd/even-week slots against the real term calendar, restricted to the one semester
 // (Term 1+2 or Term 3+4) its timetable is entered for.
+// Unlike getSessionsForDate, this keeps a date that falls on a public holiday (flagged
+// with the holiday's name) instead of dropping it -- Lesson Plans wants to show every
+// slot the rotation puts on the calendar, holidays included, since only the teacher
+// knows which ones end up cancelled. Weekends and the vacation weeks between terms are
+// still excluded (there's no slot data for those at all). A date the teacher has
+// explicitly cancelled is also kept, flagged `cancelled`, for the same reason.
 function classLessonDates(cls) {
   const semester = cls.semester || 1;
   const terms = TERMS_2027.filter((t) => termSemester(t) === semester);
@@ -1823,10 +1858,16 @@ function classLessonDates(cls) {
     let cursor = term.start;
     while (cursor <= term.end) {
       const info = getDayInfo(cursor);
-      if (info.isSchoolDay) {
+      if (info.term && !info.isWeekend) {
         const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
         for (const slot of (cls[field] || [])) {
-          if (slot.day === info.dow) dates.push({ date: cursor, time: slot.time, end: slot.end, parity: info.parity });
+          if (slot.day === info.dow) {
+            dates.push({
+              date: cursor, time: slot.time, end: slot.end, parity: info.parity,
+              holidayName: info.holiday ? info.holiday.name : null,
+              cancelled: Store.isCancelled(cls.id, cursor),
+            });
+          }
         }
       }
       cursor = addDaysISO(cursor, 1);
@@ -1901,17 +1942,6 @@ function renderRoster(panel, cls, classId) {
   ])));
   const tbody = el('tbody');
   for (const s of cls.roster) {
-    const indexInput = el('input', { class: 'index-number-input', value: s.index_number || '', maxlength: '20', placeholder: '\u2014' });
-    indexInput.addEventListener('change', () => {
-      const prev = s.index_number || '';
-      try {
-        Store.updateEnrollmentIndexNumber(s.enrollment_id, indexInput.value);
-      } catch (err) {
-        indexInput.value = prev;
-        alert(err.message);
-      }
-    });
-
     const genderSelect = buildGenderSelect(s.gender);
     genderSelect.addEventListener('change', () => {
       try {
@@ -1926,7 +1956,7 @@ function renderRoster(panel, cls, classId) {
     const remove = el('button', { class: 'secondary' }, 'Remove');
     remove.addEventListener('click', () => { Store.unenroll(s.enrollment_id); renderClassDetail(classId, 'roster'); });
     tbody.appendChild(el('tr', {}, [
-      el('td', {}, indexInput),
+      el('td', {}, String(s.index_number)),
       el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
       el('td', {}, genderSelect),
       el('td', { class: 'form-class' }, s.form_class),
@@ -2018,7 +2048,10 @@ function renderRoster(panel, cls, classId) {
 // across every term in its own semester -- shared by Attendance (so only a date the
 // class actually has can be marked) and anywhere else that needs the same list.
 function classLessonDateList(cls) {
-  return classLessonDates(cls).flatMap((b) => b.dates.map((d) => d.date));
+  return classLessonDates(cls)
+    .flatMap((b) => b.dates)
+    .filter((d) => !d.holidayName && !d.cancelled)
+    .map((d) => d.date);
 }
 
 function renderAttendance(panel, cls) {
@@ -2228,7 +2261,10 @@ function renderLessons(panel, cls, classId) {
     table.appendChild(lessonTableHead());
     const tbody = el('tbody');
     for (const d of dates) {
-      tbody.appendChild(buildLessonRow({ classId, date: d.date, time: d.time, end: d.end, lesson: lessonsByDate.get(d.date) || null, editableDate: false }));
+      tbody.appendChild(buildLessonRow({
+        classId, date: d.date, time: d.time, end: d.end, lesson: lessonsByDate.get(d.date) || null, editableDate: false,
+        holidayName: d.holidayName, cancelled: d.cancelled,
+      }));
     }
     table.appendChild(tbody);
     details.appendChild(table);
@@ -2263,7 +2299,7 @@ function renderLessons(panel, cls, classId) {
 // free-form entry under "Other" (editableDate true, since it has no schedule slot to
 // anchor to). Self-contained: toggles between a view and an edit form in place, so
 // editing or adding one row never disturbs the rest of the table.
-function buildLessonRow({ classId, date, time, end, lesson, editableDate }) {
+function buildLessonRow({ classId, date, time, end, lesson, editableDate, holidayName, cancelled }) {
   const tr = el('tr');
 
   function dateLabel() {
@@ -2271,8 +2307,28 @@ function buildLessonRow({ classId, date, time, end, lesson, editableDate }) {
     return time ? `${formatDateLong(date)}, ${formatTime(time)}–${formatTime(end)}` : formatDateLong(date);
   }
 
+  function dateCell() {
+    return el('td', {}, [
+      el('div', {}, dateLabel()),
+      holidayName ? el('div', { class: 'lesson-holiday-note' }, holidayName) : null,
+      cancelled ? el('div', { class: 'lesson-cancelled-badge' }, 'Cancelled') : null,
+    ].filter(Boolean));
+  }
+
+  function buildCancelToggle() {
+    if (editableDate) return null; // only a real scheduled slot can be cancelled
+    const btn = el('button', { class: 'secondary' }, cancelled ? 'Reinstate' : 'Cancel class');
+    btn.addEventListener('click', () => {
+      if (cancelled) Store.restoreSession(classId, date);
+      else Store.cancelSession(classId, date);
+      renderClassDetail(classId, 'lessons');
+    });
+    return btn;
+  }
+
   function renderView() {
     clear(tr);
+    const cancelToggle = buildCancelToggle();
     if (lesson) {
       const editBtn = el('button', { class: 'secondary' }, 'Edit');
       const delBtn = el('button', { class: 'danger' }, 'Delete');
@@ -2285,20 +2341,20 @@ function buildLessonRow({ classId, date, time, end, lesson, editableDate }) {
         renderView();
       });
       tr.append(
-        el('td', {}, dateLabel()),
+        dateCell(),
         el('td', {}, lesson.topic),
         el('td', {}, lesson.objectives || ''),
         el('td', {}, lesson.resources || ''),
         el('td', {}, lesson.notes || ''),
-        el('td', {}, el('div', { class: 'edit-actions' }, [editBtn, delBtn])),
+        el('td', {}, el('div', { class: 'edit-actions' }, [editBtn, delBtn, cancelToggle].filter(Boolean))),
       );
     } else {
       const addBtn = el('button', { class: 'secondary' }, 'Add');
       addBtn.addEventListener('click', renderEdit);
       tr.append(
-        el('td', {}, dateLabel()),
+        dateCell(),
         el('td', { class: 'muted', colspan: '4' }, 'No lesson plan for this date'),
-        el('td', {}, addBtn),
+        el('td', {}, el('div', { class: 'edit-actions' }, [addBtn, cancelToggle].filter(Boolean))),
       );
     }
   }
@@ -2674,13 +2730,14 @@ function buildNavRow(onPrev, onNext, onToday, extra) {
   return el('div', { class: 'row' }, [prevBtn, todayBtn, nextBtn, extra].filter(Boolean));
 }
 
-function buildSessionCard(s) {
-  const card = el('div', { class: 'session-card', style: `border-left: 4px solid ${s.color}` });
+function buildSessionCard(s, holidayName) {
+  const card = el('div', { class: `session-card${holidayName ? ' session-card-holiday' : ''}`, style: `border-left: 4px solid ${s.color}` });
   card.appendChild(el('div', { class: 'session-time' }, `${formatTime(s.time)}–${formatTime(s.end)}`));
   const body = el('div', { class: 'session-body' });
   body.appendChild(el('div', { class: 'session-title' }, el('strong', {}, s.className)));
   if (s.venue) body.appendChild(el('div', { class: 'muted session-venue' }, s.venue));
   if (s.lessonTopic) body.appendChild(el('div', { class: 'session-lesson' }, s.lessonTopic));
+  if (holidayName) body.appendChild(el('div', { class: 'session-card-holiday-note' }, holidayName));
   card.appendChild(body);
   card.addEventListener('click', () => { location.hash = `#/classes/${s.classId}/roster`; });
   return card;
@@ -2712,7 +2769,10 @@ function renderSchedule(mode, param) {
 }
 
 function renderScheduleDay(panel, iso) {
-  const { info, sessions } = getSessionsForDate(iso);
+  // Raw (not getSessionsForDate): a session on a public holiday still shows here,
+  // highlighted, rather than silently disappearing -- only an explicitly cancelled
+  // session is dropped.
+  const { info, sessions } = getRawSessionsForDate(iso);
   const status = dayStatusLabel(info);
 
   const dateInput = el('input', { type: 'date', value: iso });
@@ -2736,7 +2796,7 @@ function renderScheduleDay(panel, iso) {
     return;
   }
   const list = el('div', { class: 'session-list' });
-  for (const s of sessions) list.appendChild(buildSessionCard(s));
+  for (const s of sessions) list.appendChild(buildSessionCard(s, info.holiday ? info.holiday.name : null));
   panel.appendChild(list);
 }
 
@@ -2853,18 +2913,21 @@ function renderScheduleMonth(panel, yyyymm) {
 
     for (let i = 0; i < 7; i++) {
       const inMonth = cursor.slice(0, 7) === yyyymm;
-      const { info, sessions } = getSessionsForDate(cursor);
+      // Raw: a session that lands on a holiday still shows (highlighted) instead of
+      // the cell going blank, since the rotation would otherwise have met that day.
+      const { info, sessions } = getRawSessionsForDate(cursor);
       const status = dayStatusLabel(info);
       const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
       cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
       if (sessions.length) {
         const list = el('div', { class: 'month-cell-sessions' });
         for (const s of sessions) {
-          list.appendChild(el('div', { class: 'month-cell-session' }, [
+          list.appendChild(el('div', { class: `month-cell-session${info.holiday ? ' month-cell-session-holiday' : ''}` }, [
             el('span', { class: 'month-cell-dot', style: `background:${s.color}` }),
             el('span', {}, `${formatTime(s.time)} ${s.className}`),
           ]));
         }
+        if (info.holiday) list.appendChild(el('div', { class: 'month-cell-note' }, info.holiday.name));
         cell.appendChild(list);
       } else if (status.kind === 'holiday' || status.kind === 'vacation') {
         cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));
@@ -3042,21 +3105,11 @@ function renderStudentView(panel, id) {
     table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Index No.'), el('th', {}, 'Attendance'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
-      const indexInput = el('input', { class: 'index-number-input', value: c.index_number || '', maxlength: '20', placeholder: '\u2014' });
-      indexInput.addEventListener('change', () => {
-        const prev = c.index_number || '';
-        try {
-          Store.updateEnrollmentIndexNumber(c.enrollment_id, indexInput.value);
-        } catch (err) {
-          indexInput.value = prev;
-          alert(err.message);
-        }
-      });
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
       remove.addEventListener('click', () => { Store.unenroll(c.enrollment_id); renderStudentView(panel, id); });
       const att = c.attendance;
       const attText = att.total ? `${Math.round(att.rate * 100)}% (${att.present + att.tardy}/${att.total})` : 'No record yet';
-      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, indexInput), el('td', {}, attText), el('td', {}, remove)]));
+      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, String(c.index_number)), el('td', {}, attText), el('td', {}, remove)]));
     }
     table.appendChild(tbody);
     panel.appendChild(table);

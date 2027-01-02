@@ -3,6 +3,7 @@
 const express = require('express');
 const { body, param } = require('express-validator');
 const db = require('../db');
+const { getClassRoster } = require('../db/roster');
 const validate = require('../middleware/validate');
 const asyncHandler = require('../middleware/asyncHandler');
 
@@ -181,16 +182,7 @@ router.post('/', classBody, validate, asyncHandler(async (req, res) => {
 router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
   const cls = getClassOr404(req.params.id, res);
   if (!cls) return;
-  // Gender first (Male, then Female, then unspecified), alphabetical within each --
-  // matches the gender-first sort the offline deliverables compute client-side.
-  const roster = db.prepare(`
-    SELECT e.id AS enrollment_id, e.index_number, s.id AS student_id, s.full_name, s.name, s.form_class, s.gender, s.email, s.notes
-    FROM enrollments e
-    JOIN students s ON s.id = e.student_id
-    WHERE e.class_id = ?
-    ORDER BY CASE s.gender WHEN 'M' THEN 0 WHEN 'F' THEN 1 ELSE 2 END, s.full_name COLLATE NOCASE
-  `).all(cls.id);
-  res.json({ ...parseClass(cls), roster });
+  res.json({ ...parseClass(cls), roster: getClassRoster(cls.id) });
 }));
 
 // PUT /api/classes/:id - update a class

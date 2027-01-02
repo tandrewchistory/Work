@@ -238,11 +238,13 @@ function getDayInfo(iso) {
 // that date's actual parity, plus any lesson plan logged for that class on that date.
 // Unlike the offline versions, classes/lessons are passed in (fetched via the API) rather
 // than read from a global in-memory store.
-function sessionsForDayInfo(info, iso, classes, lessons) {
+function sessionsForDayInfo(info, iso, classes, lessons, cancellations) {
   const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
+  const cancelledSet = new Set((cancellations || []).map((c) => `${c.class_id}|${c.date}`));
   const sessions = [];
   for (const cls of classes) {
     if (termSemester(info.term) !== (cls.semester || 1)) continue;
+    if (cancelledSet.has(`${cls.id}|${iso}`)) continue;
     for (const slot of (cls[field] || [])) {
       if (slot.day === info.dow) {
         sessions.push({ classId: cls.id, className: cls.name, subject: cls.subject, venue: cls.venue, time: slot.time, end: slot.end, color: classColorHex(cls) });
@@ -257,10 +259,10 @@ function sessionsForDayInfo(info, iso, classes, lessons) {
   return sessions;
 }
 
-function getSessionsForDate(iso, classes, lessons) {
+function getSessionsForDate(iso, classes, lessons, cancellations) {
   const info = getDayInfo(iso);
   if (!info.isSchoolDay) return { info, sessions: [] };
-  return { info, sessions: sessionsForDayInfo(info, iso, classes, lessons) };
+  return { info, sessions: sessionsForDayInfo(info, iso, classes, lessons, cancellations) };
 }
 
 // Like getSessionsForDate, but keeps a session on a public-holiday date within a term
@@ -268,10 +270,10 @@ function getSessionsForDate(iso, classes, lessons) {
 // vacation weeks between terms). The .ics export uses this: it keeps the full recurring
 // schedule and leaves removing any session a holiday actually cancels to whoever
 // imports it, since only they know which of their school's observances do that.
-function getRawSessionsForDate(iso, classes, lessons) {
+function getRawSessionsForDate(iso, classes, lessons, cancellations) {
   const info = getDayInfo(iso);
   if (!info.term || info.isWeekend) return { info, sessions: [] };
-  return { info, sessions: sessionsForDayInfo(info, iso, classes, lessons) };
+  return { info, sessions: sessionsForDayInfo(info, iso, classes, lessons, cancellations) };
 }
 
 /* ---------- ICS export ---------- */
@@ -305,12 +307,12 @@ function icsFoldLine(line) {
 // since the odd/even-week rotation plus holidays/vacations aren't expressible as a
 // single simple RRULE — walking every day via getSessionsForDate already resolves
 // all of that correctly, so this just collects what it returns.
-function buildSemesterICS(semester, classes, lessons) {
+function buildSemesterICS(semester, classes, lessons, cancellations) {
   const terms = TERMS_2027.filter((t) => termSemester(t) === semester);
   const events = [];
   for (const term of terms) {
     for (let iso = term.start; iso <= term.end; iso = addDaysISO(iso, 1)) {
-      const { info, sessions } = getRawSessionsForDate(iso, classes, lessons);
+      const { info, sessions } = getRawSessionsForDate(iso, classes, lessons, cancellations);
       for (const s of sessions) events.push({ ...s, date: iso, holidayName: info.holiday ? info.holiday.name : null });
     }
   }
@@ -334,8 +336,8 @@ function buildSemesterICS(semester, classes, lessons) {
   return lines.join('\r\n') + '\r\n';
 }
 
-function downloadIcs(semester, classes, lessons) {
-  const blob = new Blob([buildSemesterICS(semester, classes, lessons)], { type: 'text/calendar' });
+function downloadIcs(semester, classes, lessons, cancellations) {
+  const blob = new Blob([buildSemesterICS(semester, classes, lessons, cancellations)], { type: 'text/calendar' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -711,7 +713,14 @@ async function renderClassDetail(id, subtab, extra) {
 // Every actual calendar date this class meets, grouped by term -- resolved from its
 // odd/even-week slots against the real term calendar, restricted to the one semester
 // (Term 1+2 or Term 3+4) its timetable is entered for.
-function classLessonDates(cls) {
+// Unlike the regular Schedule views, this keeps a date that falls on a public holiday
+// (flagged with the holiday's name) instead of dropping it -- Lesson Plans wants to
+// show every slot the rotation puts on the calendar, holidays included, since only the
+// teacher knows which ones end up cancelled. Weekends and the vacation weeks between
+// terms are still excluded (there's no slot data for those at all). `cancelledDates`
+// (a Set of ISO date strings for this one class) flags a date the teacher has
+// explicitly cancelled, for the same reason -- kept rather than hidden.
+function classLessonDates(cls, cancelledDates = new Set()) {
   const semester = cls.semester || 1;
   const terms = TERMS_2027.filter((t) => termSemester(t) === semester);
   return terms.map((term) => {
@@ -719,10 +728,16 @@ function classLessonDates(cls) {
     let cursor = term.start;
     while (cursor <= term.end) {
       const info = getDayInfo(cursor);
-      if (info.isSchoolDay) {
+      if (info.term && !info.isWeekend) {
         const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
         for (const slot of (cls[field] || [])) {
-          if (slot.day === info.dow) dates.push({ date: cursor, time: slot.time, end: slot.end, parity: info.parity });
+          if (slot.day === info.dow) {
+            dates.push({
+              date: cursor, time: slot.time, end: slot.end, parity: info.parity,
+              holidayName: info.holiday ? info.holiday.name : null,
+              cancelled: cancelledDates.has(cursor),
+            });
+          }
         }
       }
       cursor = addDaysISO(cursor, 1);
@@ -900,17 +915,6 @@ async function renderRoster(panel, cls, classId) {
   ])));
   const tbody = el('tbody');
   for (const s of cls.roster) {
-    const indexInput = el('input', { class: 'index-number-input', value: s.index_number || '', maxlength: '20', placeholder: '\u2014' });
-    indexInput.addEventListener('change', async () => {
-      const prev = s.index_number || '';
-      try {
-        await api(`/api/enrollments/${s.enrollment_id}`, { method: 'PUT', body: { index_number: indexInput.value || undefined } });
-      } catch (err) {
-        indexInput.value = prev;
-        alert(err.message);
-      }
-    });
-
     const genderSelect = buildGenderSelect(s.gender);
     genderSelect.addEventListener('change', async () => {
       try {
@@ -931,7 +935,7 @@ async function renderRoster(panel, cls, classId) {
       renderClassDetail(classId, 'roster');
     });
     tbody.appendChild(el('tr', {}, [
-      el('td', {}, indexInput),
+      el('td', {}, String(s.index_number)),
       el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
       el('td', {}, genderSelect),
       el('td', { class: 'form-class' }, s.form_class),
@@ -1045,14 +1049,21 @@ async function renderRoster(panel, cls, classId) {
 // The flat, chronologically-sorted list of actual calendar dates this class meets,
 // across every term in its own semester -- shared by Attendance (so only a date the
 // class actually has can be marked) and anywhere else that needs the same list.
-function classLessonDateList(cls) {
-  return classLessonDates(cls).flatMap((b) => b.dates.map((d) => d.date));
+function classLessonDateList(cls, cancelledDates) {
+  return classLessonDates(cls, cancelledDates)
+    .flatMap((b) => b.dates)
+    .filter((d) => !d.holidayName && !d.cancelled)
+    .map((d) => d.date);
 }
 
 async function renderAttendance(panel, cls) {
   panel.appendChild(el('h2', {}, 'Attendance'));
 
-  const lessonDates = classLessonDateList(cls);
+  let cancelledDates = new Set();
+  try {
+    cancelledDates = new Set(await api(`/api/classes/${cls.id}/cancellations`));
+  } catch { /* treat as no cancellations if the fetch fails */ }
+  const lessonDates = classLessonDateList(cls, cancelledDates);
   const today = todayISO();
   let defaultDate = '';
   if (lessonDates.length) {
@@ -1237,15 +1248,17 @@ async function renderLessons(panel, cls, classId) {
   panel.appendChild(el('h2', {}, 'Lesson Plans'));
 
   let lessons;
+  let cancelledDates = new Set();
   try {
     lessons = await api(`/api/classes/${classId}/lessons`);
+    cancelledDates = new Set(await api(`/api/classes/${classId}/cancellations`));
   } catch (err) {
     panel.appendChild(showErrorInline(err));
     return;
   }
   const lessonsByDate = new Map();
   for (const l of lessons) if (l.date && !lessonsByDate.has(l.date)) lessonsByDate.set(l.date, l);
-  const blocks = classLessonDates(cls).filter((b) => b.dates.length);
+  const blocks = classLessonDates(cls, cancelledDates).filter((b) => b.dates.length);
   const scheduledDates = new Set(blocks.flatMap((b) => b.dates.map((d) => d.date)));
   if (!blocks.length) {
     panel.appendChild(el('p', { class: 'muted' }, 'No scheduled lesson dates yet — add odd/even week slots for this class under Edit class.'));
@@ -1270,7 +1283,10 @@ async function renderLessons(panel, cls, classId) {
     table.appendChild(lessonTableHead());
     const tbody = el('tbody');
     for (const d of dates) {
-      tbody.appendChild(buildLessonRow({ classId, date: d.date, time: d.time, end: d.end, lesson: lessonsByDate.get(d.date) || null, editableDate: false }));
+      tbody.appendChild(buildLessonRow({
+        classId, date: d.date, time: d.time, end: d.end, lesson: lessonsByDate.get(d.date) || null, editableDate: false,
+        holidayName: d.holidayName, cancelled: d.cancelled,
+      }));
     }
     table.appendChild(tbody);
     details.appendChild(table);
@@ -1300,14 +1316,32 @@ async function renderLessons(panel, cls, classId) {
 
 // Self-contained row: toggles between a view and an edit form in place, so editing
 // one lesson never disturbs the rest of the table.
-function buildLessonRow({ classId, date, time, end, lesson, editableDate }) {
+function buildLessonRow({ classId, date, time, end, lesson, editableDate, holidayName, cancelled }) {
   const tr = el('tr');
   function dateLabel() {
     if (!date) return 'No date';
     return time ? `${formatDateLong(date)}, ${formatTime(time)}–${formatTime(end)}` : formatDateLong(date);
   }
+  function dateCell() {
+    return el('td', {}, [
+      el('div', {}, dateLabel()),
+      holidayName ? el('div', { class: 'lesson-holiday-note' }, holidayName) : null,
+      cancelled ? el('div', { class: 'lesson-cancelled-badge' }, 'Cancelled') : null,
+    ].filter(Boolean));
+  }
+  function buildCancelToggle() {
+    if (editableDate) return null; // only a real scheduled slot can be cancelled
+    const btn = el('button', { class: 'secondary' }, cancelled ? 'Reinstate' : 'Cancel class');
+    btn.addEventListener('click', async () => {
+      if (cancelled) await api(`/api/classes/${classId}/cancellations/${date}`, { method: 'DELETE' });
+      else await api(`/api/classes/${classId}/cancellations`, { method: 'POST', body: { date } });
+      renderClassDetail(classId, 'lessons');
+    });
+    return btn;
+  }
   function renderView() {
     clear(tr);
+    const cancelToggle = buildCancelToggle();
     if (lesson) {
       const editBtn = el('button', { class: 'secondary' }, 'Edit');
       const delBtn = el('button', { class: 'danger' }, 'Delete');
@@ -1320,14 +1354,14 @@ function buildLessonRow({ classId, date, time, end, lesson, editableDate }) {
         renderView();
       });
       tr.append(
-        el('td', {}, dateLabel()), el('td', {}, lesson.topic), el('td', {}, lesson.objectives || ''),
+        dateCell(), el('td', {}, lesson.topic), el('td', {}, lesson.objectives || ''),
         el('td', {}, lesson.resources || ''), el('td', {}, lesson.notes || ''),
-        el('td', {}, el('div', { class: 'edit-actions' }, [editBtn, delBtn])),
+        el('td', {}, el('div', { class: 'edit-actions' }, [editBtn, delBtn, cancelToggle].filter(Boolean))),
       );
     } else {
       const addBtn = el('button', { class: 'secondary' }, 'Add');
       addBtn.addEventListener('click', renderEdit);
-      tr.append(el('td', {}, dateLabel()), el('td', { class: 'muted', colspan: '4' }, 'No lesson plan for this date'), el('td', {}, addBtn));
+      tr.append(dateCell(), el('td', { class: 'muted', colspan: '4' }, 'No lesson plan for this date'), el('td', {}, el('div', { class: 'edit-actions' }, [addBtn, cancelToggle].filter(Boolean))));
     }
   }
   function renderEdit() {
@@ -1439,13 +1473,14 @@ function buildNavRow(onPrev, onNext, onToday, extra) {
   return el('div', { class: 'row' }, [prevBtn, todayBtn, nextBtn, extra].filter(Boolean));
 }
 
-function buildSessionCard(s) {
-  const card = el('div', { class: 'session-card', style: `border-left: 4px solid ${s.color}` });
+function buildSessionCard(s, holidayName) {
+  const card = el('div', { class: `session-card${holidayName ? ' session-card-holiday' : ''}`, style: `border-left: 4px solid ${s.color}` });
   card.appendChild(el('div', { class: 'session-time' }, `${formatTime(s.time)}–${formatTime(s.end)}`));
   const body = el('div', { class: 'session-body' });
   body.appendChild(el('div', { class: 'session-title' }, el('strong', {}, s.className)));
   if (s.venue) body.appendChild(el('div', { class: 'muted session-venue' }, s.venue));
   if (s.lessonTopic) body.appendChild(el('div', { class: 'session-lesson' }, s.lessonTopic));
+  if (holidayName) body.appendChild(el('div', { class: 'session-card-holiday-note' }, holidayName));
   card.appendChild(body);
   card.addEventListener('click', () => { location.hash = `#/classes/${s.classId}/roster`; });
   return card;
@@ -1472,23 +1507,29 @@ async function renderSchedule(mode, param) {
 
   let classes = [];
   let lessons = [];
+  let cancellations = [];
   try {
     classes = await api('/api/classes');
     const lessonLists = await Promise.all(classes.map((c) => api(`/api/classes/${c.id}/lessons`).catch(() => [])));
     lessons = classes.flatMap((c, i) => lessonLists[i].map((l) => ({ ...l, class_id: c.id })));
+    const cancellationLists = await Promise.all(classes.map((c) => api(`/api/classes/${c.id}/cancellations`).catch(() => [])));
+    cancellations = classes.flatMap((c, i) => cancellationLists[i].map((date) => ({ class_id: c.id, date })));
   } catch (err) {
     panel.appendChild(showErrorInline(err));
     return;
   }
 
-  if (mode === 'term') return renderScheduleTerm(panel, classes, lessons);
-  if (mode === 'week') return renderScheduleWeek(panel, currentDate, classes, lessons);
-  if (mode === 'month') return renderScheduleMonth(panel, currentDate.slice(0, 7), classes, lessons);
-  return renderScheduleDay(panel, currentDate, classes, lessons);
+  if (mode === 'term') return renderScheduleTerm(panel, classes, lessons, cancellations);
+  if (mode === 'week') return renderScheduleWeek(panel, currentDate, classes, lessons, cancellations);
+  if (mode === 'month') return renderScheduleMonth(panel, currentDate.slice(0, 7), classes, lessons, cancellations);
+  return renderScheduleDay(panel, currentDate, classes, lessons, cancellations);
 }
 
-function renderScheduleDay(panel, iso, classes, lessons) {
-  const { info, sessions } = getSessionsForDate(iso, classes, lessons);
+function renderScheduleDay(panel, iso, classes, lessons, cancellations) {
+  // Raw (not getSessionsForDate): a session on a public holiday still shows here,
+  // highlighted, rather than silently disappearing -- only an explicitly cancelled
+  // session is dropped.
+  const { info, sessions } = getRawSessionsForDate(iso, classes, lessons, cancellations);
   const status = dayStatusLabel(info);
 
   const dateInput = el('input', { type: 'date', value: iso });
@@ -1512,11 +1553,11 @@ function renderScheduleDay(panel, iso, classes, lessons) {
     return;
   }
   const list = el('div', { class: 'session-list' });
-  for (const s of sessions) list.appendChild(buildSessionCard(s));
+  for (const s of sessions) list.appendChild(buildSessionCard(s, info.holiday ? info.holiday.name : null));
   panel.appendChild(list);
 }
 
-function renderScheduleWeek(panel, iso, classes, lessons) {
+function renderScheduleWeek(panel, iso, classes, lessons, cancellations) {
   const monday = mondayOfWeek(iso);
   const days = [0, 1, 2, 3, 4].map((i) => addDaysISO(monday, i));
 
@@ -1546,7 +1587,7 @@ function renderScheduleWeek(panel, iso, classes, lessons) {
   for (const t of TIMES) grid.appendChild(el('div', { class: 'week-tt-time-head' }, formatTime(t)));
 
   for (const d of days) {
-    const { info, sessions } = getSessionsForDate(d, classes, lessons);
+    const { info, sessions } = getSessionsForDate(d, classes, lessons, cancellations);
     const status = weekDayStatusLabel(info);
     const tint = `tt-tint-${status.kind}`;
 
@@ -1590,7 +1631,7 @@ function renderScheduleWeek(panel, iso, classes, lessons) {
 
 const MONTH_WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function renderScheduleMonth(panel, yyyymm, classes, lessons) {
+function renderScheduleMonth(panel, yyyymm, classes, lessons, cancellations) {
   const firstOfMonth = `${yyyymm}-01`;
   const [y, m] = yyyymm.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -1629,18 +1670,21 @@ function renderScheduleMonth(panel, yyyymm, classes, lessons) {
 
     for (let i = 0; i < 7; i++) {
       const inMonth = cursor.slice(0, 7) === yyyymm;
-      const { info, sessions } = getSessionsForDate(cursor, classes, lessons);
+      // Raw: a session that lands on a holiday still shows (highlighted) instead of
+      // the cell going blank, since the rotation would otherwise have met that day.
+      const { info, sessions } = getRawSessionsForDate(cursor, classes, lessons, cancellations);
       const status = dayStatusLabel(info);
       const cell = el('div', { class: `month-cell month-cell-${status.kind}${inMonth ? '' : ' month-cell-outside'}` });
       cell.appendChild(el('div', { class: 'month-cell-date' }, String(Number(cursor.slice(8, 10)))));
       if (sessions.length) {
         const list = el('div', { class: 'month-cell-sessions' });
         for (const s of sessions) {
-          list.appendChild(el('div', { class: 'month-cell-session' }, [
+          list.appendChild(el('div', { class: `month-cell-session${info.holiday ? ' month-cell-session-holiday' : ''}` }, [
             el('span', { class: 'month-cell-dot', style: `background:${s.color}` }),
             el('span', {}, `${formatTime(s.time)} ${s.className}`),
           ]));
         }
+        if (info.holiday) list.appendChild(el('div', { class: 'month-cell-note' }, info.holiday.name));
         cell.appendChild(list);
       } else if (status.kind === 'holiday' || status.kind === 'vacation') {
         cell.appendChild(el('div', { class: 'month-cell-note' }, status.text));
@@ -1653,14 +1697,14 @@ function renderScheduleMonth(panel, yyyymm, classes, lessons) {
   panel.appendChild(grid);
 }
 
-function renderScheduleTerm(panel, classes, lessons) {
+function renderScheduleTerm(panel, classes, lessons, cancellations) {
   panel.appendChild(el('h2', {}, 'Term Calendar · 2027'));
   panel.appendChild(el('p', { class: 'muted' }, 'Secondary Schools (MOE) — source: moe.gov.sg press release, 14 Jul 2026.'));
 
   const icsRow = el('div', { class: 'row' });
   for (const { value, label } of SEMESTERS) {
     const btn = el('button', { class: 'secondary' }, `Download ${label} timetable (.ics)`);
-    btn.addEventListener('click', () => downloadIcs(value, classes, lessons));
+    btn.addEventListener('click', () => downloadIcs(value, classes, lessons, cancellations));
     icsRow.appendChild(btn);
   }
   panel.appendChild(icsRow);
@@ -2081,16 +2125,6 @@ async function renderStudentView(panel, id, student) {
     table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Index No.'), el('th', {}, 'Attendance'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
-      const indexInput = el('input', { class: 'index-number-input', value: c.index_number || '', maxlength: '20', placeholder: '\u2014' });
-      indexInput.addEventListener('change', async () => {
-        const prev = c.index_number || '';
-        try {
-          await api(`/api/enrollments/${c.enrollment_id}`, { method: 'PUT', body: { index_number: indexInput.value || undefined } });
-        } catch (err) {
-          indexInput.value = prev;
-          alert(err.message);
-        }
-      });
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
       remove.addEventListener('click', async () => {
         await api(`/api/enrollments/${c.enrollment_id}`, { method: 'DELETE' });
@@ -2098,7 +2132,7 @@ async function renderStudentView(panel, id, student) {
       });
       const att = c.attendance;
       const attText = att.total ? `${Math.round(att.rate * 100)}% (${att.present + att.tardy}/${att.total})` : 'No record yet';
-      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, indexInput), el('td', {}, attText), el('td', {}, remove)]);
+      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, String(c.index_number)), el('td', {}, attText), el('td', {}, remove)]);
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
