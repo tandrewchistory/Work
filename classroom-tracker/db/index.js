@@ -43,6 +43,9 @@ if (!classColumns.has('semester')) {
 if (!classColumns.has('color')) {
   db.exec("ALTER TABLE classes ADD COLUMN color TEXT CHECK (color IS NULL OR color IN ('slate', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink'))");
 }
+if (!classColumns.has('end_date')) {
+  db.exec("ALTER TABLE classes ADD COLUMN end_date TEXT CHECK (end_date IS NULL OR end_date LIKE '____-__-__')");
+}
 
 // Classes created before Level/Teaching Group existed only have a free-text `name`
 // (e.g. "Sec 3 Amanah") and no `level`/`teaching_group`. Backfill those from `name`

@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS classes (
   color            TEXT CHECK (color IS NULL OR color IN ('slate', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink')), -- NULL means "never chosen"; the app picks a deterministic fallback by id
   odd_week_slots   TEXT CHECK (length(odd_week_slots) <= 2000), -- JSON-encoded array of {day,time}
   even_week_slots  TEXT CHECK (length(even_week_slots) <= 2000), -- JSON-encoded array of {day,time}
+  end_date         TEXT CHECK (end_date IS NULL OR end_date LIKE '____-__-__'), -- optional: this class stops recurring after this date, before its semester itself ends
   seating_layout      TEXT CHECK (seating_layout IS NULL OR length(seating_layout) <= 4000), -- JSON {rows,cols,blocked}
   seating_assignments TEXT CHECK (seating_assignments IS NULL OR length(seating_assignments) <= 4000), -- JSON {"r-c": student_id}
   created_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))

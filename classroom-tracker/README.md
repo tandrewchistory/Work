@@ -41,7 +41,14 @@ Optional environment variables:
   the other semester with different slots is entered as a separate class
   record rather than edited in place. Everything that resolves slots
   against the calendar (Schedule, and the class's own "Lesson Plans" tab)
-  only considers a class during its own semester's terms. Also has
+  only considers a class during its own semester's terms. An optional
+  `end_date` lets a class stop recurring partway through its semester
+  (e.g. a whole-year activity like Assembly or FTT whose timetabled slot
+  stops a few weeks before the school year itself does) — left blank, a
+  class runs through the end of its semester as normal; set, no session is
+  generated past that date, in Schedule, Lesson Plans, or the .ics export.
+  The subject list includes "FTT" and "Assembly" alongside the usual MOE
+  subjects, for exactly this kind of whole-level timetabled period. Also has
   `color`, picked from a fixed 10-color palette (a swatch picker, not a
   free-text color field, so it always stays legible as both a solid accent
   and a translucent tint in either theme) — shown as a dot next to the

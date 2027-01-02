@@ -586,6 +586,7 @@ function sessionsForDayInfo(info, iso) {
   const sessions = [];
   for (const cls of state.classes) {
     if (termSemester(info.term) !== (cls.semester || 1)) continue;
+    if (cls.end_date && iso > cls.end_date) continue;
     if (Store.isCancelled(cls.id, iso)) continue;
     for (const slot of (cls[field] || [])) {
       if (slot.day === info.dow) {
@@ -744,6 +745,7 @@ const SUBJECTS = [
   'Art', 'Music', 'Design and Technology', 'Food and Consumer Education',
   'Computing', 'Principles of Accounts', 'Economics',
   'Physical Education', 'Character and Citizenship Education',
+  'FTT', 'Assembly',
   'Other',
 ];
 
@@ -859,6 +861,15 @@ function optionalGender(value) {
   if (value !== 'M' && value !== 'F') throw new Error('Gender must be Male, Female, or left unspecified');
   return value;
 }
+// An activity that stops recurring partway through its semester (e.g. a whole-year
+// slot that ends a few weeks before the school year itself does) -- left blank, a
+// class runs through the end of its semester as normal.
+function optionalDate(value) {
+  const v = (value || '').trim();
+  if (!v) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new Error('End date must be a valid date');
+  return v;
+}
 
 // A student's attendance rate for one enrollment: present and tardy both count as
 // having attended (tardy still means they showed up), absent and excused don't.
@@ -883,7 +894,7 @@ const Store = {
         a.subject.localeCompare(b.subject)
       );
   },
-  createClass({ level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots }) {
+  createClass({ level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots, end_date }) {
     const lvl = requiredLevel(level);
     const group = required(teaching_group, 'Class/Teaching Group', 100);
     const subj = requiredSubject(subject);
@@ -900,6 +911,7 @@ const Store = {
       color: col,
       odd_week_slots: validSlots(odd_week_slots, 'odd week slot'),
       even_week_slots: validSlots(even_week_slots, 'even week slot'),
+      end_date: optionalDate(end_date),
       created_at: new Date().toISOString(),
     };
     state.classes.push(cls);
@@ -924,7 +936,7 @@ const Store = {
       .map((s, i) => ({ ...s, index_number: i + 1 }));
     return { ...cls, roster };
   },
-  updateClass(id, { level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots }) {
+  updateClass(id, { level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots, end_date }) {
     const cls = state.classes.find((c) => c.id === id);
     if (!cls) throw new Error('Class not found');
     const lvl = requiredLevel(level);
@@ -942,6 +954,7 @@ const Store = {
       color: col,
       odd_week_slots: validSlots(odd_week_slots, 'odd week slot'),
       even_week_slots: validSlots(even_week_slots, 'even week slot'),
+      end_date: optionalDate(end_date),
     });
     persist();
     return cls;
@@ -1548,10 +1561,12 @@ function renderClassesList() {
 
   const semesterSelect = buildSemesterSelect();
   const colorPicker = buildColorPicker();
+  const endDate = el('input', { type: 'date' });
   const semesterRow = el('div', { class: 'row' }, [
     el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
     el('div', {}, [el('label', {}, 'Color'), colorPicker.element]),
-    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
+    el('div', {}, [el('label', {}, 'Ends on (optional)'), endDate]),
+    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change. Leave "Ends on" blank unless this particular class stops before the semester itself does.'),
   ]);
 
   const oddPicker = buildSlotPicker();
@@ -1572,7 +1587,7 @@ function renderClassesList() {
       Store.createClass({
         level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
         semester: semesterSelect.value, color: colorPicker.getColor(),
-        odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
+        odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(), end_date: endDate.value || undefined,
       });
       renderClassesList();
     } catch (err) { showError(errBox, err); }
@@ -1689,6 +1704,7 @@ function renderClassDetail(id, subtab, extra) {
     cls.venue ? el('span', {}, ['Venue ', el('strong', {}, cls.venue)]) : null,
     cls.odd_week_slots && cls.odd_week_slots.length ? el('span', {}, ['Odd wk ', el('strong', {}, formatSlots(cls.odd_week_slots))]) : null,
     cls.even_week_slots && cls.even_week_slots.length ? el('span', {}, ['Even wk ', el('strong', {}, formatSlots(cls.even_week_slots))]) : null,
+    cls.end_date ? el('span', {}, ['Ends ', el('strong', {}, formatDateShort(cls.end_date))]) : null,
   ].filter(Boolean);
   const editBtn = el('button', { class: 'secondary' }, 'Edit class');
   editBtn.addEventListener('click', () => { location.hash = `#/classes/${id}/edit`; });
@@ -1737,7 +1753,7 @@ function classLessonDates(cls) {
     let cursor = term.start;
     while (cursor <= term.end) {
       const info = getDayInfo(cursor);
-      if (info.term && !info.isWeekend) {
+      if (info.term && !info.isWeekend && !(cls.end_date && cursor > cls.end_date)) {
         const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
         for (const slot of (cls[field] || [])) {
           if (slot.day === info.dow) {
@@ -1775,10 +1791,12 @@ function renderClassEdit(panel, cls, id) {
 
   const semesterSelect = buildSemesterSelect(cls.semester);
   const colorPicker = buildColorPicker(classColorKey(cls));
+  const endDate = el('input', { type: 'date', value: cls.end_date || '' });
   const semesterRow = el('div', { class: 'row' }, [
     el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
     el('div', {}, [el('label', {}, 'Color'), colorPicker.element]),
-    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
+    el('div', {}, [el('label', {}, 'Ends on (optional)'), endDate]),
+    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change. Leave "Ends on" blank unless this particular class stops before the semester itself does.'),
   ]);
 
   const oddPicker = buildSlotPicker(cls.odd_week_slots);
@@ -1802,7 +1820,7 @@ function renderClassEdit(panel, cls, id) {
       Store.updateClass(id, {
         level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
         semester: semesterSelect.value, color: colorPicker.getColor(),
-        odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
+        odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(), end_date: endDate.value || undefined,
       });
       location.hash = `#/classes/${id}/roster`;
     } catch (err) { showError(errBox, err); }

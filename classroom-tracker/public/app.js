@@ -244,6 +244,7 @@ function sessionsForDayInfo(info, iso, classes, lessons, cancellations) {
   const sessions = [];
   for (const cls of classes) {
     if (termSemester(info.term) !== (cls.semester || 1)) continue;
+    if (cls.end_date && iso > cls.end_date) continue;
     if (cancelledSet.has(`${cls.id}|${iso}`)) continue;
     for (const slot of (cls[field] || [])) {
       if (slot.day === info.dow) {
@@ -452,6 +453,7 @@ const SUBJECTS = [
   'Art', 'Music', 'Design and Technology', 'Food and Consumer Education',
   'Computing', 'Principles of Accounts', 'Economics',
   'Physical Education', 'Character and Citizenship Education',
+  'FTT', 'Assembly',
   'Other',
 ];
 
@@ -529,10 +531,12 @@ async function renderClassesList() {
 
   const semesterSelect = buildSemesterSelect();
   const colorPicker = buildColorPicker();
+  const endDate = el('input', { type: 'date' });
   const semesterRow = el('div', { class: 'row' }, [
     el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
     el('div', {}, [el('label', {}, 'Color'), colorPicker.element]),
-    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
+    el('div', {}, [el('label', {}, 'Ends on (optional)'), endDate]),
+    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change. Leave "Ends on" blank unless this particular class stops before the semester itself does.'),
   ]);
 
   const oddPicker = buildSlotPicker();
@@ -555,7 +559,7 @@ async function renderClassesList() {
         body: {
           level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
           semester: Number(semesterSelect.value), color: colorPicker.getColor(),
-          odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
+          odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(), end_date: endDate.value || undefined,
         },
       });
       renderClassesList();
@@ -679,6 +683,7 @@ async function renderClassDetail(id, subtab, extra) {
     cls.venue ? el('span', {}, ['Venue ', el('strong', {}, cls.venue)]) : null,
     cls.odd_week_slots && cls.odd_week_slots.length ? el('span', {}, ['Odd wk ', el('strong', {}, formatSlots(cls.odd_week_slots))]) : null,
     cls.even_week_slots && cls.even_week_slots.length ? el('span', {}, ['Even wk ', el('strong', {}, formatSlots(cls.even_week_slots))]) : null,
+    cls.end_date ? el('span', {}, ['Ends ', el('strong', {}, formatDateShort(cls.end_date))]) : null,
   ].filter(Boolean);
   const editBtn = el('button', { class: 'secondary' }, 'Edit class');
   editBtn.addEventListener('click', () => { location.hash = `#/classes/${id}/edit`; });
@@ -728,7 +733,7 @@ function classLessonDates(cls, cancelledDates = new Set()) {
     let cursor = term.start;
     while (cursor <= term.end) {
       const info = getDayInfo(cursor);
-      if (info.term && !info.isWeekend) {
+      if (info.term && !info.isWeekend && !(cls.end_date && cursor > cls.end_date)) {
         const field = info.parity === 'Odd' ? 'odd_week_slots' : 'even_week_slots';
         for (const slot of (cls[field] || [])) {
           if (slot.day === info.dow) {
@@ -766,10 +771,12 @@ function renderClassEdit(panel, cls, id) {
 
   const semesterSelect = buildSemesterSelect(cls.semester);
   const colorPicker = buildColorPicker(classColorKey(cls));
+  const endDate = el('input', { type: 'date', value: cls.end_date || '' });
   const semesterRow = el('div', { class: 'row' }, [
     el('div', {}, [el('label', {}, 'Semester'), semesterSelect]),
     el('div', {}, [el('label', {}, 'Color'), colorPicker.element]),
-    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change.'),
+    el('div', {}, [el('label', {}, 'Ends on (optional)'), endDate]),
+    el('p', { class: 'muted semester-hint' }, 'The timetable below is only accurate for this semester — add a separate class for the other semester if the slots change. Leave "Ends on" blank unless this particular class stops before the semester itself does.'),
   ]);
 
   const oddPicker = buildSlotPicker(cls.odd_week_slots);
@@ -795,7 +802,7 @@ function renderClassEdit(panel, cls, id) {
         body: {
           level: levelSelect.value, teaching_group: teachingGroup.value, subject: subjectSelect.value, venue: venue.value,
           semester: Number(semesterSelect.value), color: colorPicker.getColor(),
-          odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(),
+          odd_week_slots: oddPicker.getSlots(), even_week_slots: evenPicker.getSlots(), end_date: endDate.value || undefined,
         },
       });
       location.hash = `#/classes/${id}/roster`;

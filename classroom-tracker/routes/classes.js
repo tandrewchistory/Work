@@ -63,6 +63,7 @@ const SUBJECTS = [
   'Art', 'Music', 'Design and Technology', 'Food and Consumer Education',
   'Computing', 'Principles of Accounts', 'Economics',
   'Physical Education', 'Character and Citizenship Education',
+  'FTT', 'Assembly',
   'Other',
 ];
 
@@ -84,6 +85,7 @@ const classBody = [
   body('venue').optional({ values: 'falsy' }).trim().isLength({ max: 50 }),
   body('semester').isInt({ min: 1, max: 2 }).toInt().withMessage('semester must be 1 or 2'),
   body('color').optional({ values: 'falsy' }).isIn(CLASS_COLOR_KEYS).withMessage(`color must be one of ${CLASS_COLOR_KEYS.join(', ')}`),
+  body('end_date').optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('end_date must be YYYY-MM-DD'),
   ...slotField('odd_week_slots'),
   ...slotField('even_week_slots'),
 ];
@@ -169,11 +171,11 @@ router.get('/', asyncHandler(async (req, res) => {
 
 // POST /api/classes - create a class
 router.post('/', classBody, validate, asyncHandler(async (req, res) => {
-  const { level, teaching_group, subject, venue = null, semester, color = null, odd_week_slots, even_week_slots } = req.body;
+  const { level, teaching_group, subject, venue = null, semester, color = null, odd_week_slots, even_week_slots, end_date = null } = req.body;
   const name = classLabel(level, teaching_group, subject);
   const info = db.prepare(
-    'INSERT INTO classes (name, level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  ).run(name, level, teaching_group, subject, venue, semester, color, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)));
+    'INSERT INTO classes (name, level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots, end_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(name, level, teaching_group, subject, venue, semester, color, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)), end_date);
   const cls = db.prepare('SELECT * FROM classes WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(parseClass(cls));
 }));
@@ -189,10 +191,10 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
 router.put('/:id', [idParam, ...classBody], validate, asyncHandler(async (req, res) => {
   const cls = getClassOr404(req.params.id, res);
   if (!cls) return;
-  const { level, teaching_group, subject, venue = null, semester, color = null, odd_week_slots, even_week_slots } = req.body;
+  const { level, teaching_group, subject, venue = null, semester, color = null, odd_week_slots, even_week_slots, end_date = null } = req.body;
   const name = classLabel(level, teaching_group, subject);
-  db.prepare('UPDATE classes SET name = ?, level = ?, teaching_group = ?, subject = ?, venue = ?, semester = ?, color = ?, odd_week_slots = ?, even_week_slots = ? WHERE id = ?')
-    .run(name, level, teaching_group, subject, venue, semester, color, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)), cls.id);
+  db.prepare('UPDATE classes SET name = ?, level = ?, teaching_group = ?, subject = ?, venue = ?, semester = ?, color = ?, odd_week_slots = ?, even_week_slots = ?, end_date = ? WHERE id = ?')
+    .run(name, level, teaching_group, subject, venue, semester, color, JSON.stringify(normalizeSlots(odd_week_slots)), JSON.stringify(normalizeSlots(even_week_slots)), end_date, cls.id);
   res.json(parseClass(db.prepare('SELECT * FROM classes WHERE id = ?').get(cls.id)));
 }));
 
