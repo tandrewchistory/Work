@@ -480,16 +480,6 @@ function buildGenderSelect(selected) {
   select.value = selected === 'M' || selected === 'F' ? selected : '';
   return select;
 }
-// Same options, but labelled with a bare letter ("M"/"F"/blank) and narrow -- for an
-// inline table cell (the Roster), where the full word just takes up space a teacher
-// scanning a list of names doesn't need.
-function buildGenderSelectCompact(selected) {
-  const select = el('select', { class: 'gender-select-compact' });
-  for (const g of GENDERS) select.appendChild(el('option', { value: g.value }, g.value || '\u2014'));
-  select.value = selected === 'M' || selected === 'F' ? selected : '';
-  return select;
-}
-
 // A row of clickable swatches rather than a <select>, so the color itself is what's
 // picked from, not just its name.
 function buildColorPicker(selected) {
@@ -925,20 +915,6 @@ async function renderRoster(panel, cls, classId) {
   ])));
   const tbody = el('tbody');
   for (const s of cls.roster) {
-    const genderSelect = buildGenderSelectCompact(s.gender);
-    genderSelect.addEventListener('change', async () => {
-      try {
-        await api(`/api/students/${s.student_id}`, {
-          method: 'PUT',
-          body: {
-            full_name: s.full_name, name: s.name, form_class: s.form_class,
-            email: s.email || undefined, notes: s.notes || undefined, gender: genderSelect.value || undefined,
-          },
-        });
-        renderClassDetail(classId, 'roster');
-      } catch (err) { alert(err.message); }
-    });
-
     const remove = el('button', { class: 'secondary' }, 'Remove');
     remove.addEventListener('click', async () => {
       await api(`/api/enrollments/${s.enrollment_id}`, { method: 'DELETE' });
@@ -947,7 +923,7 @@ async function renderRoster(panel, cls, classId) {
     tbody.appendChild(el('tr', {}, [
       el('td', { class: 'index-number-cell' }, String(s.index_number)),
       el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
-      el('td', { class: 'gender-cell' }, genderSelect),
+      el('td', { class: 'gender-cell' }, genderShortLabel(s.gender)),
       el('td', { class: 'form-class' }, s.form_class),
       el('td', {}, s.email || ''),
       el('td', {}, s.notes || ''),
@@ -1480,7 +1456,7 @@ function buildNavRow(onPrev, onNext, onToday, extra) {
   prevBtn.addEventListener('click', onPrev);
   nextBtn.addEventListener('click', onNext);
   todayBtn.addEventListener('click', onToday);
-  return el('div', { class: 'row' }, [prevBtn, todayBtn, nextBtn, extra].filter(Boolean));
+  return el('div', { class: 'row schedule-nav-row' }, [prevBtn, todayBtn, nextBtn, extra].filter(Boolean));
 }
 
 function buildSessionCard(s, holidayName) {
@@ -1558,13 +1534,44 @@ function renderScheduleDay(panel, iso, classes, lessons, cancellations) {
   ]));
   panel.append(navRow);
 
-  if (!sessions.length) {
+  // No concept of periods on a day school doesn't run at all (weekend, vacation,
+  // outside the loaded year) -- same gate as getRawSessionsForDate's own.
+  if (!info.term || info.isWeekend) {
     panel.appendChild(el('p', { class: 'muted' }, 'No classes today.'));
     return;
   }
-  const list = el('div', { class: 'session-list' });
-  for (const s of sessions) list.appendChild(buildSessionCard(s, info.holiday ? info.holiday.name : null));
-  panel.appendChild(list);
+  panel.appendChild(buildDayTimeline(sessions, info.holiday ? info.holiday.name : null));
+}
+
+// A full 7:30am-3:40pm timeline of the day's 14 periods, rather than just a sparse list
+// of the periods that happen to have a class -- so a free period reads as a visible gap
+// in the day's shape, not just an absence from a list. Consecutive periods with the same
+// occupant (a session, or nobody) are merged into one block; a block's height is roughly
+// proportional to how many periods it spans, so a double period visibly reads as longer.
+function buildDayTimeline(sessions, holidayName) {
+  const timeline = el('div', { class: 'day-timeline' });
+  let i = 0;
+  while (i < TIMES.length) {
+    const occupantsAt = (t) => sessions.filter((s) => s.time <= t && s.end > t);
+    const occupants = occupantsAt(TIMES[i]);
+    const key = occupants.map((s) => s.classId).sort().join(',');
+    let j = i;
+    while (j + 1 < TIMES.length && occupantsAt(TIMES[j + 1]).map((s) => s.classId).sort().join(',') === key) j++;
+
+    const periodCount = j - i + 1;
+    const row = el('div', {
+      class: `day-timeline-row${occupants.length ? '' : ' day-timeline-row-free'}`,
+      style: `min-height: ${periodCount * 46}px`,
+    });
+    if (occupants.length) {
+      for (const s of occupants) row.appendChild(buildSessionCard(s, holidayName));
+    } else {
+      row.appendChild(el('div', { class: 'day-timeline-free-label' }, `${formatTime(TIMES[i])}\u2013${formatTime(END_TIMES[j])} \u00b7 Free period`));
+    }
+    timeline.appendChild(row);
+    i = j + 1;
+  }
+  return timeline;
 }
 
 function renderScheduleWeek(panel, iso, classes, lessons, cancellations) {
