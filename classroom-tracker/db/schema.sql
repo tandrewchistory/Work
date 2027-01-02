@@ -27,15 +27,19 @@ CREATE TABLE IF NOT EXISTS students (
   form_class  TEXT NOT NULL CHECK (length(trim(form_class)) > 0 AND length(form_class) <= 50),
   email       TEXT UNIQUE CHECK (email IS NULL OR length(email) <= 254),
   notes       TEXT CHECK (notes IS NULL OR length(notes) <= 2000),
+  gender      TEXT CHECK (gender IS NULL OR gender IN ('M', 'F')),
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
--- A student can be enrolled in many classes; a class has many students.
+-- A student can be enrolled in many classes; a class has many students. `index_number`
+-- is that student's register/index number within this one class's roster -- separate
+-- per enrollment, since two classes can number rosters differently (or not at all).
 CREATE TABLE IF NOT EXISTS enrollments (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  class_id    INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-  student_id  INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  class_id      INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  student_id    INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  index_number  TEXT CHECK (index_number IS NULL OR length(index_number) <= 20),
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   UNIQUE (class_id, student_id)
 );
 

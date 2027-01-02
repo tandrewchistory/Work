@@ -419,6 +419,21 @@ function render() {
 /* ---------- Classes list ---------- */
 const LEVELS = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4'];
 
+// Optional -- a student's gender is left unset until chosen. Stored as 'M'/'F'/null
+// rather than full words so a roster row's sort key and display logic stay simple.
+const GENDERS = [
+  { value: '', label: '\u2014 Not specified \u2014' },
+  { value: 'M', label: 'Male' },
+  { value: 'F', label: 'Female' },
+];
+function genderLabel(value) {
+  return (GENDERS.find((g) => g.value === (value || '')) || GENDERS[0]).label;
+}
+// A blank cell reads better than "— Not specified —" repeated down a whole column.
+function genderShortLabel(value) {
+  return value === 'M' || value === 'F' ? genderLabel(value) : '';
+}
+
 // Typical MOE Secondary School subjects. "Other" is kept as a catch-all so an
 // unusual elective still has somewhere to go without reopening this to free text.
 const SUBJECTS = [
@@ -454,6 +469,12 @@ function buildSemesterSelect(selected) {
   const select = el('select', {});
   for (const s of SEMESTERS) select.appendChild(el('option', { value: String(s.value) }, s.label));
   select.value = String(selected || 1);
+  return select;
+}
+function buildGenderSelect(selected) {
+  const select = el('select', {});
+  for (const g of GENDERS) select.appendChild(el('option', { value: g.value }, g.label));
+  select.value = selected === 'M' || selected === 'F' ? selected : '';
   return select;
 }
 
@@ -873,16 +894,46 @@ async function renderRoster(panel, cls, classId) {
   panel.appendChild(el('h2', {}, 'Roster'));
 
   const table = el('table');
-  table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
+  table.appendChild(el('thead', {}, el('tr', {}, [
+    el('th', {}, 'Index No.'), el('th', {}, 'Name'), el('th', {}, 'Gender'), el('th', {}, 'Form Class'),
+    el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, ''),
+  ])));
   const tbody = el('tbody');
   for (const s of cls.roster) {
+    const indexInput = el('input', { class: 'index-number-input', value: s.index_number || '', maxlength: '20', placeholder: '\u2014' });
+    indexInput.addEventListener('change', async () => {
+      const prev = s.index_number || '';
+      try {
+        await api(`/api/enrollments/${s.enrollment_id}`, { method: 'PUT', body: { index_number: indexInput.value || undefined } });
+      } catch (err) {
+        indexInput.value = prev;
+        alert(err.message);
+      }
+    });
+
+    const genderSelect = buildGenderSelect(s.gender);
+    genderSelect.addEventListener('change', async () => {
+      try {
+        await api(`/api/students/${s.student_id}`, {
+          method: 'PUT',
+          body: {
+            full_name: s.full_name, name: s.name, form_class: s.form_class,
+            email: s.email || undefined, notes: s.notes || undefined, gender: genderSelect.value || undefined,
+          },
+        });
+        renderClassDetail(classId, 'roster');
+      } catch (err) { alert(err.message); }
+    });
+
     const remove = el('button', { class: 'secondary' }, 'Remove');
     remove.addEventListener('click', async () => {
       await api(`/api/enrollments/${s.enrollment_id}`, { method: 'DELETE' });
       renderClassDetail(classId, 'roster');
     });
     tbody.appendChild(el('tr', {}, [
+      el('td', {}, indexInput),
       el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
+      el('td', {}, genderSelect),
       el('td', { class: 'form-class' }, s.form_class),
       el('td', {}, s.email || ''),
       el('td', {}, s.notes || ''),
@@ -961,6 +1012,7 @@ async function renderRoster(panel, cls, classId) {
   const fullName = el('input', { placeholder: 'Full name', required: 'true', maxlength: '200' });
   const newName = el('input', { placeholder: 'Name (preferred, optional)', maxlength: '100' });
   const newFormClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
+  const newGenderSelect = buildGenderSelect();
   const newEmail = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
   const newSubmit = el('button', { type: 'submit' }, 'Add & enroll');
   const newErr = el('div', {});
@@ -968,6 +1020,7 @@ async function renderRoster(panel, cls, classId) {
     el('div', {}, [el('label', {}, 'Full name'), fullName]),
     el('div', {}, [el('label', {}, 'Name'), newName]),
     el('div', {}, [el('label', {}, 'Form class'), newFormClass]),
+    el('div', {}, [el('label', {}, 'Gender'), newGenderSelect]),
     el('div', {}, [el('label', {}, 'Email'), newEmail]),
     newSubmit
   );
@@ -978,7 +1031,10 @@ async function renderRoster(panel, cls, classId) {
     try {
       const student = await api('/api/students', {
         method: 'POST',
-        body: { full_name: fullName.value, name: newName.value, form_class: newFormClass.value, email: newEmail.value || undefined },
+        body: {
+          full_name: fullName.value, name: newName.value, form_class: newFormClass.value,
+          gender: newGenderSelect.value || undefined, email: newEmail.value || undefined,
+        },
       });
       await api(`/api/classes/${classId}/enrollments`, { method: 'POST', body: { student_id: student.id } });
       renderClassDetail(classId, 'roster');
@@ -1913,12 +1969,14 @@ async function renderStudentsList() {
   const fullName = el('input', { placeholder: 'Full name', required: 'true', maxlength: '200' });
   const name = el('input', { placeholder: 'Name (preferred, optional)', maxlength: '100' });
   const formClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
+  const genderSelect = buildGenderSelect();
   const email = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
   const submit = el('button', { type: 'submit' }, 'Add student');
   form.append(
     el('div', {}, [el('label', {}, 'Full name'), fullName]),
     el('div', {}, [el('label', {}, 'Name'), name]),
     el('div', {}, [el('label', {}, 'Form class'), formClass]),
+    el('div', {}, [el('label', {}, 'Gender'), genderSelect]),
     el('div', {}, [el('label', {}, 'Email'), email]),
     submit
   );
@@ -1927,7 +1985,10 @@ async function renderStudentsList() {
     e.preventDefault();
     clear(errBox);
     try {
-      await api('/api/students', { method: 'POST', body: { full_name: fullName.value, name: name.value, form_class: formClass.value, email: email.value || undefined } });
+      await api('/api/students', {
+        method: 'POST',
+        body: { full_name: fullName.value, name: name.value, form_class: formClass.value, gender: genderSelect.value || undefined, email: email.value || undefined },
+      });
       renderStudentsList();
     } catch (err) { showError(errBox, err); }
   });
@@ -1946,7 +2007,7 @@ async function renderStudentsList() {
         return;
       }
       const table = el('table');
-      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
+      table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Gender'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
       const tbody = el('tbody');
       for (const s of students) {
         const del = el('button', { class: 'danger' }, 'Delete');
@@ -1958,6 +2019,7 @@ async function renderStudentsList() {
         });
         const tr = el('tr', { class: 'clickable' }, [
           el('td', {}, studentLink(formatStudentNameNodes(s), s.id)),
+          el('td', {}, genderShortLabel(s.gender)),
           el('td', { class: 'form-class' }, s.form_class),
           el('td', {}, s.email || ''),
           el('td', {}, s.notes || ''),
@@ -2006,6 +2068,7 @@ async function renderStudentView(panel, id, student) {
 
   panel.appendChild(el('div', { class: 'profile-meta' }, [
     el('span', {}, ['Form class ', el('strong', {}, student.form_class)]),
+    el('span', {}, ['Gender ', el('strong', {}, genderLabel(student.gender))]),
   ]));
   if (student.email) panel.appendChild(el('p', { class: 'muted' }, student.email));
   if (student.notes) panel.appendChild(el('p', {}, student.notes));
@@ -2015,9 +2078,19 @@ async function renderStudentView(panel, id, student) {
     panel.appendChild(el('p', { class: 'muted' }, 'Not enrolled in any classes yet.'));
   } else {
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Attendance'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Index No.'), el('th', {}, 'Attendance'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
+      const indexInput = el('input', { class: 'index-number-input', value: c.index_number || '', maxlength: '20', placeholder: '\u2014' });
+      indexInput.addEventListener('change', async () => {
+        const prev = c.index_number || '';
+        try {
+          await api(`/api/enrollments/${c.enrollment_id}`, { method: 'PUT', body: { index_number: indexInput.value || undefined } });
+        } catch (err) {
+          indexInput.value = prev;
+          alert(err.message);
+        }
+      });
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
       remove.addEventListener('click', async () => {
         await api(`/api/enrollments/${c.enrollment_id}`, { method: 'DELETE' });
@@ -2025,7 +2098,7 @@ async function renderStudentView(panel, id, student) {
       });
       const att = c.attendance;
       const attText = att.total ? `${Math.round(att.rate * 100)}% (${att.present + att.tardy}/${att.total})` : 'No record yet';
-      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, attText), el('td', {}, remove)]);
+      const tr = el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, indexInput), el('td', {}, attText), el('td', {}, remove)]);
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
@@ -2071,6 +2144,7 @@ function renderStudentEdit(panel, id, student) {
   const fullName = el('input', { value: student.full_name, required: 'true', maxlength: '200' });
   const name = el('input', { value: student.name, maxlength: '100', placeholder: '(optional)' });
   const formClass = el('input', { value: student.form_class, required: 'true', maxlength: '50' });
+  const genderSelect = buildGenderSelect(student.gender);
   const email = el('input', { type: 'email', value: student.email || '', maxlength: '254' });
   const notes = el('textarea', { maxlength: '2000' }, student.notes || '');
 
@@ -2078,6 +2152,7 @@ function renderStudentEdit(panel, id, student) {
     el('div', {}, [el('label', {}, 'Full name'), fullName]),
     el('div', {}, [el('label', {}, 'Name'), name]),
     el('div', {}, [el('label', {}, 'Form class'), formClass]),
+    el('div', {}, [el('label', {}, 'Gender'), genderSelect]),
     el('div', {}, [el('label', {}, 'Email'), email]),
     el('div', { style: 'flex-basis:100%' }, [el('label', {}, 'Notes'), notes])
   );
@@ -2095,7 +2170,7 @@ function renderStudentEdit(panel, id, student) {
       await api(`/api/students/${id}`, {
         method: 'PUT',
         body: {
-          full_name: fullName.value, name: name.value, form_class: formClass.value,
+          full_name: fullName.value, name: name.value, form_class: formClass.value, gender: genderSelect.value || undefined,
           email: email.value || undefined, notes: notes.value || undefined,
         },
       });

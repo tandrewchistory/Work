@@ -61,33 +61,44 @@ Optional environment variables:
   existed, and `name` is recomputed into the new composed format.
 - **students** — a student, independent of any particular class. Has a
   `full_name` (legal/registered name), `name` (preferred/called name, may
-  be left blank), and `form_class` (homeroom/tutor group) — `full_name`
-  and `form_class` are required, `name` is optional and editable after
-  creation from the student's profile page. Everywhere a student's name is
-  listed (Students, a class's Roster, the student's own page), it's shown
-  as `full_name` with `name` folded in: if `name` is already a whole word
-  inside `full_name` (e.g. full name "Mohammed Ali Hassan", preferred
-  "Ali"), only that word is bolded; if `name` was left blank, the whole
+  be left blank), `form_class` (homeroom/tutor group), and `gender`
+  (Male/Female, optional) — `full_name` and `form_class` are required,
+  `name` and `gender` are optional and editable after creation from the
+  student's profile page. Everywhere a student's name is listed (Students,
+  a class's Roster, the student's own page), it's shown as `full_name`
+  with `name` folded in: if `name` is already a whole word inside
+  `full_name` (e.g. full name "Mohammed Ali Hassan", preferred "Ali"),
+  only that word is bolded; if `name` was left blank, the whole
   `full_name` is bolded instead (there's no shorter preferred form to pick
   out); otherwise `name` is appended in parentheses (e.g. "Tan Wei Ming
   (Wei)" if "Wei" isn't literally part of the full name) so neither
   version is ever dropped. A handful of spots that need a single plain
   label rather than that bolded mix (seating chips, enrollment search
-  results) use `name`, falling back to `full_name` when blank. Listings
-  are ordered Name, Form Class, Email, Notes. A class's
-  Roster tab has two ways to add someone: "Enroll a student" is a search
-  bar (matches by name or form class, 250ms-debounced in the Node app)
-  rather than a dropdown, since a school's whole student body doesn't fit
-  in one — typing shows matching not-yet-enrolled students as a list,
-  each with its own Enroll button, capped at 20 results with a "N more —
-  refine your search" note beyond that; "Add a new student" creates the
-  student record itself and enrolls them in this class in one step, so a
-  brand-new student never requires a trip to the Students page first.
-  Enrollment also works the other way around: a student's own page has an
-  "Enroll in a class" picker, for adding them to a class without leaving
-  their profile.
+  results) use `name`, falling back to `full_name` when blank. The
+  Students list is ordered Name, Gender, Form Class, Email, Notes,
+  alphabetical by name. A class's Roster table leads with Index No. (see
+  below), then Name, Gender, Form Class, Email, Notes, and is sorted
+  differently from the Students list: Male, then Female, then unspecified,
+  alphabetical by name within each group — a teacher's printed class list
+  is conventionally boys-then-girls, so the Roster sorts the same way
+  rather than pure alphabetical. A class's Roster tab has two ways to add
+  someone: "Enroll a student" is a search bar (matches by name or form
+  class, 250ms-debounced in the Node app) rather than a dropdown, since a
+  school's whole student body doesn't fit in one — typing shows matching
+  not-yet-enrolled students as a list, each with its own Enroll button,
+  capped at 20 results with a "N more — refine your search" note beyond
+  that; "Add a new student" creates the student record itself and enrolls
+  them in this class in one step, so a brand-new student never requires a
+  trip to the Students page first. Enrollment also works the other way
+  around: a student's own page has an "Enroll in a class" picker, for
+  adding them to a class without leaving their profile.
 - **enrollments** — join table linking a student to a class (a student can be
-  enrolled in multiple classes)
+  enrolled in multiple classes). Also carries `index_number`: that
+  student's register/index number within this one class's roster,
+  editable inline (a small text field) on both the class's Roster table
+  and the student's own "Enrolled classes" table. It's per enrollment, not
+  per student, since two classes can number their rosters differently (or
+  not at all) — there's no single "the" index number for a student.
 - **attendance** — one record per enrollment per date (present/absent/tardy/excused).
   A class's Attendance tab only offers the dates it's actually scheduled to meet
   (resolved the same way as its "Lesson Plans" tab, restricted to its own

@@ -142,6 +142,7 @@ td.form-class { color: var(--muted); font-size: 13px; }
   padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
 }
 .enroll-search-row-label { font-size: 13.5px; }
+.index-number-input { width: 64px; text-align: center; }
 .lesson-term { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 14px; overflow: hidden; }
 .lesson-term > summary {
   cursor: pointer; padding: 12px 16px; background: var(--panel); list-style: none;
@@ -682,6 +683,26 @@ function normalizeSeatingLayout(layout) {
 
 const LEVELS = ['Sec 1', 'Sec 2', 'Sec 3', 'Sec 4'];
 
+// Optional -- a student's gender is left unset until chosen. Stored as 'M'/'F'/null
+// rather than full words so a roster row's sort key and display logic stay simple.
+const GENDERS = [
+  { value: '', label: '\u2014 Not specified \u2014' },
+  { value: 'M', label: 'Male' },
+  { value: 'F', label: 'Female' },
+];
+function genderLabel(value) {
+  return (GENDERS.find((g) => g.value === (value || '')) || GENDERS[0]).label;
+}
+// A blank cell reads better than "— Not specified —" repeated down a whole column.
+function genderShortLabel(value) {
+  return value === 'M' || value === 'F' ? genderLabel(value) : '';
+}
+// Roster rows sort by gender (Male, then Female, then unspecified) before alphabetical
+// name, so a class list reads as a conventional boys-then-girls register.
+function genderSortKey(value) {
+  return value === 'M' ? 0 : value === 'F' ? 1 : 2;
+}
+
 // Typical MOE Secondary School subjects. "Other" is kept as a catch-all so an
 // unusual elective still has somewhere to go without reopening this to free text.
 const SUBJECTS = [
@@ -807,6 +828,11 @@ function requiredColor(value) {
   if (!CLASS_COLORS.some((c) => c.key === value)) throw new Error('Color must be chosen from the palette');
   return value;
 }
+function optionalGender(value) {
+  if (!value) return null;
+  if (value !== 'M' && value !== 'F') throw new Error('Gender must be Male, Female, or left unspecified');
+  return value;
+}
 
 // A student's attendance rate for one enrollment: present and tardy both count as
 // having attended (tardy still means they showed up), absent and excused don't.
@@ -861,9 +887,12 @@ const Store = {
       .filter((e) => e.class_id === id)
       .map((e) => {
         const s = state.students.find((s) => s.id === e.student_id);
-        return { enrollment_id: e.id, student_id: s.id, full_name: s.full_name, name: s.name, form_class: s.form_class, email: s.email, notes: s.notes };
+        return {
+          enrollment_id: e.id, student_id: s.id, index_number: e.index_number,
+          full_name: s.full_name, name: s.name, form_class: s.form_class, gender: s.gender, email: s.email, notes: s.notes,
+        };
       })
-      .sort((a, b) => a.full_name.localeCompare(b.full_name));
+      .sort((a, b) => genderSortKey(a.gender) - genderSortKey(b.gender) || a.full_name.localeCompare(b.full_name));
     return { ...cls, roster };
   },
   updateClass(id, { level, teaching_group, subject, venue, semester, color, odd_week_slots, even_week_slots }) {
@@ -1067,7 +1096,7 @@ const Store = {
     }
     return [...list].sort((a, b) => a.full_name.localeCompare(b.full_name));
   },
-  createStudent({ full_name, name, form_class, email, notes }) {
+  createStudent({ full_name, name, form_class, email, notes, gender }) {
     const cleanEmail = optionalText(email, 254);
     if (cleanEmail && !EMAIL_RE.test(cleanEmail)) throw new Error('Email must be valid');
     if (cleanEmail && state.students.some((s) => (s.email || '').toLowerCase() === cleanEmail.toLowerCase())) {
@@ -1080,13 +1109,14 @@ const Store = {
       form_class: required(form_class, 'Form class', 50),
       email: cleanEmail,
       notes: optionalText(notes, 2000),
+      gender: optionalGender(gender),
       created_at: new Date().toISOString(),
     };
     state.students.push(student);
     persist();
     return student;
   },
-  updateStudent(id, { full_name, name, form_class, email, notes }) {
+  updateStudent(id, { full_name, name, form_class, email, notes, gender }) {
     const student = state.students.find((s) => s.id === id);
     if (!student) throw new Error('Student not found');
     const cleanEmail = optionalText(email, 254);
@@ -1100,6 +1130,7 @@ const Store = {
       form_class: required(form_class, 'Form class', 50),
       email: cleanEmail,
       notes: optionalText(notes, 2000),
+      gender: optionalGender(gender),
     });
     persist();
     return student;
@@ -1111,7 +1142,7 @@ const Store = {
       .filter((e) => e.student_id === id)
       .map((e) => {
         const c = state.classes.find((c) => c.id === e.class_id);
-        return { id: c.id, name: c.name, subject: c.subject, venue: c.venue, enrollment_id: e.id, attendance: attendanceSummary(e.id) };
+        return { id: c.id, name: c.name, subject: c.subject, venue: c.venue, enrollment_id: e.id, index_number: e.index_number, attendance: attendanceSummary(e.id) };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
     return { ...student, classes };
@@ -1134,8 +1165,18 @@ const Store = {
     if (state.enrollments.some((e) => e.class_id === classId && e.student_id === studentId)) {
       throw new Error('Student already enrolled in this class');
     }
-    const enrollment = { id: nextId(state.enrollments), class_id: classId, student_id: studentId, created_at: new Date().toISOString() };
+    const enrollment = { id: nextId(state.enrollments), class_id: classId, student_id: studentId, index_number: null, created_at: new Date().toISOString() };
     state.enrollments.push(enrollment);
+    persist();
+    return enrollment;
+  },
+  // A student's register/index number within this one class's roster -- independent
+  // of any other class they're enrolled in, since two classes can number rosters
+  // differently (or not at all).
+  updateEnrollmentIndexNumber(enrollmentId, indexNumber) {
+    const enrollment = state.enrollments.find((e) => e.id === enrollmentId);
+    if (!enrollment) throw new Error('Enrollment not found');
+    enrollment.index_number = optionalText(indexNumber, 20);
     persist();
     return enrollment;
   },
@@ -1404,6 +1445,12 @@ function buildSemesterSelect(selected) {
   const select = el('select', {});
   for (const s of SEMESTERS) select.appendChild(el('option', { value: String(s.value) }, s.label));
   select.value = String(selected || 1);
+  return select;
+}
+function buildGenderSelect(selected) {
+  const select = el('select', {});
+  for (const g of GENDERS) select.appendChild(el('option', { value: g.value }, g.label));
+  select.value = selected === 'M' || selected === 'F' ? selected : '';
   return select;
 }
 
@@ -1711,13 +1758,40 @@ function renderRoster(panel, cls, classId) {
   panel.appendChild(el('h2', {}, 'Roster'));
 
   const table = el('table');
-  table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
+  table.appendChild(el('thead', {}, el('tr', {}, [
+    el('th', {}, 'Index No.'), el('th', {}, 'Name'), el('th', {}, 'Gender'), el('th', {}, 'Form Class'),
+    el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, ''),
+  ])));
   const tbody = el('tbody');
   for (const s of cls.roster) {
+    const indexInput = el('input', { class: 'index-number-input', value: s.index_number || '', maxlength: '20', placeholder: '\u2014' });
+    indexInput.addEventListener('change', () => {
+      const prev = s.index_number || '';
+      try {
+        Store.updateEnrollmentIndexNumber(s.enrollment_id, indexInput.value);
+      } catch (err) {
+        indexInput.value = prev;
+        alert(err.message);
+      }
+    });
+
+    const genderSelect = buildGenderSelect(s.gender);
+    genderSelect.addEventListener('change', () => {
+      try {
+        Store.updateStudent(s.student_id, {
+          full_name: s.full_name, name: s.name, form_class: s.form_class,
+          email: s.email || undefined, notes: s.notes || undefined, gender: genderSelect.value,
+        });
+        renderClassDetail(classId, 'roster');
+      } catch (err) { alert(err.message); }
+    });
+
     const remove = el('button', { class: 'secondary' }, 'Remove');
     remove.addEventListener('click', () => { Store.unenroll(s.enrollment_id); renderClassDetail(classId, 'roster'); });
     tbody.appendChild(el('tr', {}, [
+      el('td', {}, indexInput),
       el('td', {}, studentLink(formatStudentNameNodes(s), s.student_id)),
+      el('td', {}, genderSelect),
       el('td', { class: 'form-class' }, s.form_class),
       el('td', {}, s.email || ''),
       el('td', {}, s.notes || ''),
@@ -1776,6 +1850,7 @@ function renderRoster(panel, cls, classId) {
   const fullName = el('input', { placeholder: 'Full name', required: 'true', maxlength: '200' });
   const newName = el('input', { placeholder: 'Name (preferred, optional)', maxlength: '100' });
   const newFormClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
+  const newGenderSelect = buildGenderSelect();
   const newEmail = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
   const newSubmit = el('button', { type: 'submit' }, 'Add & enroll');
   const newErr = el('div', {});
@@ -1783,6 +1858,7 @@ function renderRoster(panel, cls, classId) {
     el('div', {}, [el('label', {}, 'Full name'), fullName]),
     el('div', {}, [el('label', {}, 'Name'), newName]),
     el('div', {}, [el('label', {}, 'Form class'), newFormClass]),
+    el('div', {}, [el('label', {}, 'Gender'), newGenderSelect]),
     el('div', {}, [el('label', {}, 'Email'), newEmail]),
     newSubmit
   );
@@ -1791,7 +1867,10 @@ function renderRoster(panel, cls, classId) {
     e.preventDefault();
     clear(newErr);
     try {
-      const student = Store.createStudent({ full_name: fullName.value, name: newName.value, form_class: newFormClass.value, email: newEmail.value || undefined });
+      const student = Store.createStudent({
+        full_name: fullName.value, name: newName.value, form_class: newFormClass.value,
+        gender: newGenderSelect.value, email: newEmail.value || undefined,
+      });
       Store.enroll(classId, student.id);
       renderClassDetail(classId, 'roster');
     } catch (err) { showError(newErr, err); }
@@ -2711,12 +2790,14 @@ function renderStudentsList() {
   const fullName = el('input', { placeholder: 'Full name', required: 'true', maxlength: '200' });
   const name = el('input', { placeholder: 'Name (preferred, optional)', maxlength: '100' });
   const formClass = el('input', { placeholder: 'Form class', required: 'true', maxlength: '50' });
+  const genderSelect = buildGenderSelect();
   const email = el('input', { type: 'email', placeholder: 'Email (optional)', maxlength: '254' });
   const submit = el('button', { type: 'submit' }, 'Add student');
   form.append(
     el('div', {}, [el('label', {}, 'Full name'), fullName]),
     el('div', {}, [el('label', {}, 'Name'), name]),
     el('div', {}, [el('label', {}, 'Form class'), formClass]),
+    el('div', {}, [el('label', {}, 'Gender'), genderSelect]),
     el('div', {}, [el('label', {}, 'Email'), email]),
     submit
   );
@@ -2725,7 +2806,7 @@ function renderStudentsList() {
     e.preventDefault();
     clear(errBox);
     try {
-      Store.createStudent({ full_name: fullName.value, name: name.value, form_class: formClass.value, email: email.value || undefined });
+      Store.createStudent({ full_name: fullName.value, name: name.value, form_class: formClass.value, gender: genderSelect.value, email: email.value || undefined });
       renderStudentsList();
     } catch (err) { showError(errBox, err); }
   });
@@ -2743,7 +2824,7 @@ function renderStudentsList() {
       return;
     }
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Name'), el('th', {}, 'Gender'), el('th', {}, 'Form Class'), el('th', {}, 'Email'), el('th', {}, 'Notes'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const s of students) {
       const del = el('button', { class: 'danger' }, 'Delete');
@@ -2755,6 +2836,7 @@ function renderStudentsList() {
       });
       const tr = el('tr', { class: 'clickable' }, [
         el('td', {}, studentLink(formatStudentNameNodes(s), s.id)),
+        el('td', {}, genderShortLabel(s.gender)),
         el('td', { class: 'form-class' }, s.form_class),
         el('td', {}, s.email || ''),
         el('td', {}, s.notes || ''),
@@ -2798,6 +2880,7 @@ function renderStudentView(panel, id) {
 
   panel.appendChild(el('div', { class: 'profile-meta' }, [
     el('span', {}, ['Form class ', el('strong', {}, student.form_class)]),
+    el('span', {}, ['Gender ', el('strong', {}, genderLabel(student.gender))]),
   ]));
   if (student.email) panel.appendChild(el('p', { class: 'muted' }, student.email));
   if (student.notes) panel.appendChild(el('p', {}, student.notes));
@@ -2807,14 +2890,24 @@ function renderStudentView(panel, id) {
     panel.appendChild(el('p', { class: 'muted' }, 'Not enrolled in any classes yet.'));
   } else {
     const table = el('table');
-    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Attendance'), el('th', {}, '')])));
+    table.appendChild(el('thead', {}, el('tr', {}, [el('th', {}, 'Class'), el('th', {}, 'Venue'), el('th', {}, 'Index No.'), el('th', {}, 'Attendance'), el('th', {}, '')])));
     const tbody = el('tbody');
     for (const c of student.classes) {
+      const indexInput = el('input', { class: 'index-number-input', value: c.index_number || '', maxlength: '20', placeholder: '\u2014' });
+      indexInput.addEventListener('change', () => {
+        const prev = c.index_number || '';
+        try {
+          Store.updateEnrollmentIndexNumber(c.enrollment_id, indexInput.value);
+        } catch (err) {
+          indexInput.value = prev;
+          alert(err.message);
+        }
+      });
       const remove = el('button', { class: 'secondary' }, 'Unenroll');
       remove.addEventListener('click', () => { Store.unenroll(c.enrollment_id); renderStudentView(panel, id); });
       const att = c.attendance;
       const attText = att.total ? `${Math.round(att.rate * 100)}% (${att.present + att.tardy}/${att.total})` : 'No record yet';
-      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, attText), el('td', {}, remove)]));
+      tbody.appendChild(el('tr', {}, [el('td', {}, classLink(c.name, c.id)), el('td', {}, c.venue || ''), el('td', {}, indexInput), el('td', {}, attText), el('td', {}, remove)]));
     }
     table.appendChild(tbody);
     panel.appendChild(table);
@@ -2856,6 +2949,7 @@ function renderStudentEdit(panel, id) {
   const fullName = el('input', { value: student.full_name, required: 'true', maxlength: '200' });
   const name = el('input', { value: student.name, maxlength: '100', placeholder: '(optional)' });
   const formClass = el('input', { value: student.form_class, required: 'true', maxlength: '50' });
+  const genderSelect = buildGenderSelect(student.gender);
   const email = el('input', { type: 'email', value: student.email || '', maxlength: '254' });
   const notes = el('textarea', { maxlength: '2000' }, student.notes || '');
 
@@ -2863,6 +2957,7 @@ function renderStudentEdit(panel, id) {
     el('div', {}, [el('label', {}, 'Full name'), fullName]),
     el('div', {}, [el('label', {}, 'Name'), name]),
     el('div', {}, [el('label', {}, 'Form class'), formClass]),
+    el('div', {}, [el('label', {}, 'Gender'), genderSelect]),
     el('div', {}, [el('label', {}, 'Email'), email]),
     el('div', { style: 'flex-basis:100%' }, [el('label', {}, 'Notes'), notes])
   );
@@ -2878,7 +2973,7 @@ function renderStudentEdit(panel, id) {
     clear(errBox);
     try {
       Store.updateStudent(id, {
-        full_name: fullName.value, name: name.value, form_class: formClass.value,
+        full_name: fullName.value, name: name.value, form_class: formClass.value, gender: genderSelect.value,
         email: email.value || undefined, notes: notes.value || undefined,
       });
       renderStudentView(panel, id);

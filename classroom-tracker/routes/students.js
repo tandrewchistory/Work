@@ -17,6 +17,7 @@ const studentBody = [
   body('form_class').trim().isLength({ min: 1, max: 50 }).withMessage('form_class is required (max 50 chars)'),
   body('email').optional({ values: 'falsy' }).trim().isEmail().withMessage('email must be valid').isLength({ max: 254 }),
   body('notes').optional({ values: 'falsy' }).trim().isLength({ max: 2000 }),
+  body('gender').optional({ values: 'falsy' }).trim().isIn(['M', 'F']).withMessage('gender must be M or F'),
 ];
 
 function getStudentOr404(id, res) {
@@ -43,11 +44,11 @@ router.get('/', query('q').optional().trim().isLength({ max: 200 }), validate, a
 
 // POST /api/students - create a student
 router.post('/', studentBody, validate, asyncHandler(async (req, res) => {
-  const { full_name, name = '', form_class, email = null, notes = null } = req.body;
+  const { full_name, name = '', form_class, email = null, notes = null, gender = null } = req.body;
   try {
     const info = db.prepare(
-      'INSERT INTO students (full_name, name, form_class, email, notes) VALUES (?, ?, ?, ?, ?)'
-    ).run(full_name, name, form_class, email, notes);
+      'INSERT INTO students (full_name, name, form_class, email, notes, gender) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(full_name, name, form_class, email, notes, gender);
     res.status(201).json(db.prepare('SELECT * FROM students WHERE id = ?').get(info.lastInsertRowid));
   } catch (err) {
     if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
@@ -62,7 +63,7 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
   const student = getStudentOr404(req.params.id, res);
   if (!student) return;
   const classes = db.prepare(`
-    SELECT c.id, c.name, c.subject, c.venue, e.id AS enrollment_id
+    SELECT c.id, c.name, c.subject, c.venue, e.id AS enrollment_id, e.index_number
     FROM enrollments e
     JOIN classes c ON c.id = e.class_id
     WHERE e.student_id = ?
@@ -87,10 +88,10 @@ router.get('/:id', idParam, validate, asyncHandler(async (req, res) => {
 router.put('/:id', [idParam, ...studentBody], validate, asyncHandler(async (req, res) => {
   const student = getStudentOr404(req.params.id, res);
   if (!student) return;
-  const { full_name, name = '', form_class, email = null, notes = null } = req.body;
+  const { full_name, name = '', form_class, email = null, notes = null, gender = null } = req.body;
   try {
-    db.prepare('UPDATE students SET full_name = ?, name = ?, form_class = ?, email = ?, notes = ? WHERE id = ?')
-      .run(full_name, name, form_class, email, notes, student.id);
+    db.prepare('UPDATE students SET full_name = ?, name = ?, form_class = ?, email = ?, notes = ?, gender = ? WHERE id = ?')
+      .run(full_name, name, form_class, email, notes, gender, student.id);
   } catch (err) {
     if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(409).json({ error: 'A student with that email already exists' });
